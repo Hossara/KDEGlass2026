@@ -10,6 +10,9 @@ STATE=${XDG_STATE_HOME:-$HOME/.local/state}/glass2026
 LIGHT=org.glass2026.light.desktop
 DARK=org.glass2026.dark.desktop
 
+# The compiled plugins, as listed in CMake's install manifest.
+PLUGIN_FILES='/(org\.glass2026\.decoration|glass2026|kwin_glass2026_config)\.so$'
+
 # Folders and files the theme owns below $DATA.
 OWNED=(
     plasma/desktoptheme/Glass2026
@@ -45,10 +48,26 @@ clear_theme_cache() {
     rm -f "$CACHE"/plasma_theme_Glass2026*.kcache "$CACHE"/plasma-svgelements*
 }
 
-restart_shell() {
-    if systemctl --user --quiet is-active plasma-plasmashell.service 2>/dev/null; then
-        systemctl --user restart plasma-plasmashell.service
+shell_uses_systemd() {
+    systemctl --user --quiet is-active plasma-plasmashell.service 2>/dev/null
+}
+
+# Panels can only be changed on disk while plasmashell is not running, because
+# it writes its own copy when it stops. Runs the given command in between.
+restart_shell() { # [command...]
+    if shell_uses_systemd; then
+        systemctl --user stop plasma-plasmashell.service
+        "$@"
+        systemctl --user start plasma-plasmashell.service
+    elif [ "${live:-no}" = yes ] && pgrep -xu "$(id -u)" plasmashell >/dev/null; then
+        dbus org.kde.plasmashell /MainApplication org.qtproject.Qt.QCoreApplication.quit || true
+        for _ in $(seq 50); do
+            pgrep -xu "$(id -u)" plasmashell >/dev/null || break
+            sleep 0.1
+        done
+        "$@"
+        setsid plasmashell >/dev/null 2>&1 </dev/null &
     else
-        warn "Log out and in again to load the new panel style."
+        "$@"
     fi
 }

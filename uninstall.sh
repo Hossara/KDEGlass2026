@@ -52,19 +52,14 @@ fi
 restore_panels() {
     local file
     for file in plasma-org.kde.plasma.desktop-appletsrc plasmashellrc; do
+        # No copy means there was no such file: Plasma then starts with its defaults.
+        rm -f "$CONFIG/$file"
         [ ! -e "$STATE/panels/$file" ] || cp "$STATE/panels/$file" "$CONFIG/$file"
     done
 }
 if [ -d "$STATE/panels" ]; then
     say "Restoring your panels"
-    # plasmashell writes its own copy when it stops, so stop it first.
-    if systemctl --user --quiet is-active plasma-plasmashell.service 2>/dev/null; then
-        systemctl --user stop plasma-plasmashell.service
-        restore_panels
-        systemctl --user start plasma-plasmashell.service
-    else
-        restore_panels
-    fi
+    restart_shell restore_panels
 fi
 
 for item in "${OWNED[@]}" glass2026; do
@@ -74,7 +69,7 @@ clear_theme_cache
 
 if [ -s "$STATE/plugins" ]; then
     say "Removing the KWin plugins"
-    mapfile -t plugins < <(grep -E '/(org\.glass2026\.decoration|glass2026|kwin_glass2026_config)\.so$' "$STATE/plugins")
+    mapfile -t plugins < <(grep -E "$PLUGIN_FILES" "$STATE/plugins")
     [ ${#plugins[@]} -eq 0 ] || as_root rm -f -- "${plugins[@]}"
 fi
 rm -rf "$STATE"

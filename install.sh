@@ -104,8 +104,13 @@ if [ "$native" = yes ]; then
     fi
     if [ $have_decoration = yes ]; then
         say "Installing the KWin plugins"
-        as_root cmake --install "$builddir" >/dev/null
         mkdir -p "$STATE"
+        # A running KWin has the old files mapped: replace them, never overwrite.
+        if [ -s "$STATE/plugins" ]; then
+            mapfile -t old < <(grep -E "$PLUGIN_FILES" "$STATE/plugins")
+            [ ${#old[@]} -eq 0 ] || as_root rm -f -- "${old[@]}"
+        fi
+        as_root cmake --install "$builddir" >/dev/null
         # Kept for uninstall.sh; older entries stay in case the paths changed.
         { cat "$STATE/plugins" 2>/dev/null || true; cat "$builddir/install_manifest.txt"; echo; } |
             sed '/^$/d' | sort -u >"$STATE/plugins.new"
@@ -198,7 +203,9 @@ if [ "$mode" = auto ]; then
     if [ "$hour" -ge 7 ] && [ "$hour" -lt 19 ]; then package=$LIGHT; else package=$DARK; fi
 elif [ "$mode" = light ]; then package=$LIGHT; else package=$DARK; fi
 
-if ! in_plasma; then
+live=no
+if in_plasma; then live=yes; fi
+if [ $live = no ]; then
     warn "Plasma is not running here. Log in to Plasma and run:"
     warn "  plasma-apply-lookandfeel -a $package --resetLayout"
     warn "Leave out --resetLayout to keep your panels."
@@ -234,6 +241,6 @@ if [ $have_effect = yes ]; then
 fi
 plasma-apply-lookandfeel -a "$package" "${layout_args[@]}" >/dev/null
 [ "$gtk" = no ] || dbus org.kde.GtkConfig /GtkConfig org.kde.GtkConfig.setGtkTheme Glass2026 || true
-[ "$layout" = yes ] || restart_shell
+[ "$layout" = yes ] || restart_shell true
 
 say "Done. Log out and in once so that every app and KWin picks up the new theme."
