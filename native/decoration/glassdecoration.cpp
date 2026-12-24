@@ -158,7 +158,10 @@ void Decoration::updateFrame()
         setBorderOutline(KDecoration3::BorderOutline());
         setShadow(nullptr);
     } else {
-        const QColor line = isDark(bar) ? withAlpha(Qt::white, 0.20) : withAlpha(Qt::black, 0.16);
+        // KWin blends this as a premultiplied colour, so white at 20% is written as 20% grey.
+        const qreal strength = std::min(m_settings.rim, 1.5);
+        const QColor line = isDark(bar) ? withAlpha(QColor::fromRgbF(0.22 * strength, 0.22 * strength, 0.24 * strength), 0.22 * strength)
+                                        : withAlpha(Qt::black, 0.16);
         setBorderOutline(KDecoration3::BorderOutline(1, line, radius));
         setShadow(shadowFor(active));
     }
@@ -202,8 +205,9 @@ std::shared_ptr<KDecoration3::DecorationShadow> Decoration::shadowFor(bool activ
         for (int x = 0; x < extent; ++x) {
             const qreal dx = std::max(std::abs(x + 0.5 - centre) - flat, 0.0);
             const qreal dy = std::max(std::abs(y + 0.5 - centre) - flat, 0.0);
-            const qreal distance = std::max(std::hypot(dx, dy) - radius, 0.0);
-            const qreal fade = std::max(1 - distance / size, 0.0);
+            const qreal distance = std::max(std::hypot(dx, dy) - radius, qreal(-drop));
+            // Fades from under the window, so there is no solid band below it.
+            const qreal fade = std::max(1 - (distance + drop) / (size + drop), 0.0);
             line[x] = qRgba(0, 0, 0, qRound(255 * std::min(strength, 1.0) * std::pow(fade, 2.4)));
         }
     }

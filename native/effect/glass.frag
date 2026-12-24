@@ -47,7 +47,9 @@ float edge(vec2 p)
 void main(void)
 {
     float f = edge(vertex);
-    float coverage = 1.0 - clamp(0.5 + f / max(fwidth(f), 0.0001), 0.0, 1.0);
+    // Stay just inside the pane's own antialiased corners, so nothing shines out behind them.
+    float rim = sdfRoundedBox(vertex, box.xy, box.zw, cornerRadius + 1.5 * step(0.5, cornerRadius));
+    float coverage = 1.0 - clamp(0.5 + rim / max(fwidth(rim), 0.0001), 0.0, 1.0);
 
     // 0 on the flat part of the pane, 1 at its very edge.
     float depth = clamp(1.0 + f / glass.y, 0.0, 1.0);

@@ -19,7 +19,7 @@ PlasmoidItem {
 
     // Icons are laid out once at their resting size. Magnifying only changes
     // transforms, so moving the pointer never resizes the panel.
-    readonly property real dotSpace: 5
+    readonly property real dotSpace: 6
     readonly property real largest: Math.max(16, thickness - 2 * dotSpace)
     readonly property real iconSize: Math.round(largest / zoom)
     readonly property real cell: Math.round(iconSize * 1.18)
@@ -29,7 +29,8 @@ PlasmoidItem {
 
     // Pointer position along the dock, and how far the magnifier has opened.
     property real pointer: 0
-    property real open: hover.hovered && !menu.visible ? 1 : 0
+    property bool hovered: false
+    property real open: hovered && !menu.visible ? 1 : 0
     Behavior on open {
         NumberAnimation {
             duration: Kirigami.Units.longDuration
@@ -39,11 +40,6 @@ PlasmoidItem {
 
     preferredRepresentation: fullRepresentation
     Plasmoid.constraintHints: Plasmoid.CanFillArea
-
-    Layout.minimumWidth: vertical ? 0 : strip.implicitWidth
-    Layout.maximumWidth: vertical ? Infinity : strip.implicitWidth
-    Layout.minimumHeight: vertical ? strip.implicitHeight : 0
-    Layout.maximumHeight: vertical ? strip.implicitHeight : Infinity
 
     TaskManager.VirtualDesktopInfo {
         id: desktopInfo
@@ -88,9 +84,13 @@ PlasmoidItem {
         readonly property real length: repeater.count * root.cell + 2 * root.sidePadding
         implicitWidth: root.vertical ? root.thickness : length
         implicitHeight: root.vertical ? length : root.thickness
+        Layout.minimumWidth: root.vertical ? 0 : length
+        Layout.maximumWidth: root.vertical ? Infinity : length
+        Layout.minimumHeight: root.vertical ? length : 0
+        Layout.maximumHeight: root.vertical ? length : Infinity
 
         HoverHandler {
-            id: hover
+            onHoveredChanged: root.hovered = hovered
             onPointChanged: {
                 if (hovered) {
                     root.pointer = root.vertical ? point.position.y : point.position.x;
@@ -182,9 +182,9 @@ PlasmoidItem {
                     opacity: task.model.IsActive ? 0.95 : 0.6
                     width: root.vertical ? 4 : longSide
                     height: root.vertical ? longSide : 4
-                    x: root.vertical ? (Plasmoid.location === PlasmaCore.Types.RightEdge ? parent.width - width : 0)
+                    x: root.vertical ? (Plasmoid.location === PlasmaCore.Types.RightEdge ? parent.width - width - 3 : 3)
                                      : (parent.width - width) / 2
-                    y: root.vertical ? (parent.height - height) / 2 : parent.height - height
+                    y: root.vertical ? (parent.height - height) / 2 : parent.height - height - 3
                 }
 
                 TapHandler {

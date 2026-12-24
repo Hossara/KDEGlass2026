@@ -8,7 +8,7 @@
       <default>preferred://filemanager,preferred://browser</default>
     </entry>
     <entry name="zoom" type="Int">
-      <default>145</default>
+      <default>135</default>
       <min>100</min>
       <max>200</max>
     </entry>

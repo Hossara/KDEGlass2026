@@ -318,22 +318,32 @@ def shadow(svg, r, size, strength, drop):
 def glass_surface(cfg, r, opacity, padding, with_shadow=True, north=None, thick=None):
     rim = cfg["rim"] / 100
     svg = Svg()
-    frame(svg, "", r, "Background", opacity, edge=0.14, rim=min(0.42 * rim, 1))
-    frame(svg, "mask", r, "#000000", 1)
-    if north is not None:  # menu bar: flatter and clearer
-        frame(svg, "north", r, "Background", north, edge=0.10, rim=min(0.22 * rim, 1))
-        frame(svg, "north-mask", r, "#000000", 1)
+    base_r = r
+    if north is not None:
+        # Plasma cannot make a panel thinner than two corners, and it checks a
+        # new menu bar against the frame without prefix. Docks get their own.
+        base_r = min(r, cfg["bar_height"] // 2)
+        for side in ("south-", "west-", "east-"):
+            frame(svg, side[:-1], r, "Background", opacity, edge=0.14, rim=min(0.42 * rim, 1))
+            frame(svg, side + "mask", r, "#000000", 1)
+        # The menu bar is flatter and clearer.
+        frame(svg, "north", base_r, "Background", north, edge=0.10, rim=min(0.22 * rim, 1))
+        frame(svg, "north-mask", base_r, "#000000", 1)
+    frame(svg, "", base_r, "Background", opacity, edge=0.14, rim=min(0.42 * rim, 1))
+    frame(svg, "mask", base_r, "#000000", 1)
     svg.newline()
     svg.margins("", "margin", padding)
     if north is not None:
         svg.margins("north-", "margin", 2, 6)
+        for side in ("south-", "west-", "east-"):
+            svg.margins(side, "margin", padding)
     if thick is not None:
         svg.add("thick-center", 4, 4, [])
         svg.margins("thick-", "margin", thick)
     svg.hint("hint-stretch-borders")
     if with_shadow:
         size = cfg["shadow_size"]
-        shadow(svg, r, size, cfg["shadow_strength"] / 100, round(size / 4))
+        shadow(svg, r, size, cfg["shadow_strength"] / 100, round(size / 8))
     return svg
 
 
@@ -591,7 +601,9 @@ function addDock(panel) {
 
 function addStatus(panel) {
     add(panel, "org.kde.plasma.systemtray");
-    add(panel, "org.kde.plasma.digitalclock", {Appearance: {showDate: true, dateDisplayFormat: "BesideTime"}});
+    add(panel, "org.kde.plasma.digitalclock", {Appearance: {
+        showDate: true, dateDisplayFormat: 1, dateFormat: "custom", customDateFormat: "ddd d MMM",
+        autoFontAndSize: false, fontFamily: "", fontSize: opt.clockSize, fontWeight: 500}});
 }
 
 const menu = {General: {icon: "start-here-kde-symbolic"}};
@@ -640,8 +652,6 @@ for (let screen = 0; screen < screenCount; ++screen) {
 
 for (const desktop of desktops()) {
     desktop.wallpaperPlugin = "org.kde.image";
-    desktop.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
-    desktop.writeConfig("Image", opt.wallpaper);
 }
 """
 
@@ -650,7 +660,8 @@ def global_theme(cfg, out):
     hiding = {"none": "none", "dodge": "dodgewindows", "auto": "autohide"}[cfg["dock_hiding"]]
     options = {"style": cfg["dock_style"], "position": cfg["dock_position"], "hiding": hiding,
                "magnify": cfg["dock_magnify"], "zoom": cfg["dock_zoom"], "apps": DOCK_APPS,
-               "dockHeight": cfg["dock_height"], "barHeight": cfg["bar_height"], "wallpaper": STYLE}
+               "dockHeight": cfg["dock_height"], "barHeight": cfg["bar_height"],
+               "clockSize": 10 if cfg["dock_style"] != "taskbar" else 12}
     for mode in PALETTE:
         ident = f"org.glass2026.{mode.lower()}.desktop"
         base = out / "plasma/look-and-feel" / ident
