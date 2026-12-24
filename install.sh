@@ -87,7 +87,7 @@ with urllib.request.urlopen(sys.argv[1], timeout=30) as source, open(sys.argv[2]
     shutil.copyfileobj(source, target)
 EOF
     tar -xzf "$ROOT/build/prebuilt.tar.gz" --no-same-owner -C "$ROOT/build/prebuilt" || return 1
-    [ "$(find "$ROOT/build/prebuilt" -type f | grep -cE "$PLUGIN_FILES")" = 4 ]
+    [ "$(find "$ROOT/build/prebuilt" -type f | grep -cE "$PLUGIN_FILES")" = 5 ]
 }
 
 compile() {
@@ -153,6 +153,9 @@ elif [ "$native" = yes ]; then
     elif compile; then
         install_plugins "$ROOT/build/stage"
     fi
+fi
+if ! grep -q '/glass2026-style\.so$' "$STATE/plugins" 2>/dev/null || [ "$native" = no ]; then
+    sets+=(--set kde_style=no)
 fi
 if [ $have_decoration = no ] && [ "$window_style" != breeze ]; then
     sets+=(--set window_style=breeze)

@@ -15,6 +15,7 @@ What you get:
 - three dock layouts, and an optional dock that magnifies icons under the pointer
 - matching GTK 3 and GTK 4 themes, and colours for libadwaita apps
 - a settings app with a preview
+- glass buttons and fields in KDE apps such as System Settings
 - two wallpapers
 
 Icons are KDE's own Breeze icons.
@@ -98,6 +99,7 @@ All settings and their defaults are explained in [`glass.conf`](glass.conf).
 | `window_style` | `lights`, `squares`, `glyphs`, `breeze` |
 | `buttons` | `left`, `right` |
 | `minimize_effect` | `lamp`, `squash`, `none` |
+| `kde_style` | `yes`, `no` (glass buttons and fields in KDE apps) |
 | `gtk_theme` | `yes`, `no` |
 | `wallpaper` | `yes`, `no` (keep the one you have) |
 

@@ -56,7 +56,7 @@ CHOICES = {
     "dock_hiding": ("none", "dodge", "auto"),
     "minimize_effect": ("lamp", "squash", "none"),
 }
-SWITCHES = ("dock_magnify", "wobbly_windows", "gtk_theme", "wallpaper")
+SWITCHES = ("dock_magnify", "wobbly_windows", "kde_style", "gtk_theme", "wallpaper")
 COLORS = ("accent_light", "accent_dark")
 
 # Names and hints for the settings app.
@@ -77,7 +77,7 @@ LABELS = {
     "edge_light": ("Edge light", ""), "dispersion": ("Colour fringing", "0 is a little faster"),
     "saturation": ("Colour saturation", "100 is neutral"),
     "popup_radius": ("Popups", ""), "dock_radius": ("Dock", ""), "window_radius": ("Windows", ""),
-    "control_radius": ("Buttons and fields", ""),
+    "control_radius": ("Buttons and fields", "Also in KDE and GTK apps, see Apps"),
     "accent_light": ("Accent, light theme", ""), "accent_dark": ("Accent, dark theme", ""),
     "window_style": ("Window style", ""), "buttons": ("Button side", ""),
     "titlebar_opacity": ("Title bar opacity", ""), "menu_opacity": ("Menu opacity", ""),
@@ -87,6 +87,7 @@ LABELS = {
     "bar_height": ("Menu bar height", ""), "dock_hiding": ("Hide the dock", ""),
     "animation_length": ("Animation length", "0 turns animations off"),
     "minimize_effect": ("Minimise effect", ""), "wobbly_windows": ("Wobbly windows", ""),
+    "kde_style": ("Glass buttons and fields in KDE apps", "System Settings, Dolphin and others"),
     "gtk_theme": ("Matching theme for GTK apps", ""),
     "wallpaper": ("Use the Glass 2026 wallpaper", "Off keeps the wallpaper you have"),
 }
@@ -795,7 +796,7 @@ def global_theme(cfg, out):
             "X-KDE-ParentApp": "", "X-Plasma-APIVersion": "2"})
         deco = decoration_keys(cfg)
         groups = {
-            "[kdeglobals][KDE]": {"widgetStyle": "Breeze"},
+            "[kdeglobals][KDE]": {"widgetStyle": STYLE if cfg["kde_style"] else "Breeze"},
             "[kdeglobals][General]": {"ColorScheme": f"{STYLE}{mode}"},
             "[kdeglobals][Icons]": {"Theme": "breeze" if mode == "Light" else "breeze-dark"},
             "[plasmarc][Theme]": {"name": STYLE},
@@ -822,6 +823,7 @@ def runtime_settings(cfg, out):
     put("glass2026rc", "Window", ButtonStyle=cfg["window_style"], TitlebarOpacity=cfg["titlebar_opacity"],
         Radius=cfg["window_radius"], Rim=cfg["rim"], ShadowSize=cfg["shadow_size"],
         ShadowStrength=cfg["shadow_strength"])
+    put("glass2026rc", "Controls", Radius=cfg["control_radius"])
     put("kwinrc", "Effect-glass2026", BlurStrength=cfg["blur"], NoiseStrength=cfg["grain"],
         Refraction=cfg["refraction"], Bezel=cfg["edge_width"], EdgeLight=cfg["edge_light"],
         Dispersion=cfg["dispersion"], Saturation=cfg["saturation"])

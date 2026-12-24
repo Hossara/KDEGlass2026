@@ -49,7 +49,7 @@ jobs:
           scripts/build-plugins "$PWD/build/stage"
           mkdir -p dist
           tar -C build/stage -czf "dist/$name" .
-          tar -tzf "dist/$name" | grep -cE "$PLUGIN_FILES" | grep -x 4
+          tar -tzf "dist/$name" | grep -cE "$PLUGIN_FILES" | grep -x 5
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ strategy.job-index }}

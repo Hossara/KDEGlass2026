@@ -11,7 +11,7 @@ LIGHT=org.glass2026.light.desktop
 DARK=org.glass2026.dark.desktop
 
 # The compiled plugins, as listed in CMake's install manifest.
-PLUGIN_FILES='/((org\.glass2026\.decoration|glass2026|kwin_glass2026_config)\.so|glass2026-settings)$'
+PLUGIN_FILES='/((org\.glass2026\.decoration|glass2026|kwin_glass2026_config|glass2026-style)\.so|glass2026-settings)$'
 
 # Folders and files the theme owns below $DATA.
 OWNED=(

@@ -38,6 +38,7 @@ if [ -s "$STATE/settings" ]; then
         dbus org.kde.GtkConfig /GtkConfig org.kde.GtkConfig.setGtkTheme "$gtk" || true
     fi
 fi
+rm -rf "$CACHE/glass2026-settings"
 rm -f "$CONFIG/glass2026rc" "$CONFIG/glass2026.conf" "$DATA/applications/org.glass2026.settings.desktop" "$CONFIG/autostart/glass2026-guard.desktop" "$CONFIG/gtk-4.0/glass2026.css"
 if [ -f "$CONFIG/gtk-4.0/gtk.css" ] && [ ! -L "$CONFIG/gtk-4.0/gtk.css" ]; then
     sed -i '/^@import url("glass2026.css");$/d' "$CONFIG/gtk-4.0/gtk.css"
