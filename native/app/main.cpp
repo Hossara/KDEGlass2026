@@ -63,13 +63,12 @@ public:
         return m_process != nullptr;
     }
 
-    Q_INVOKABLE void apply(const QVariantMap &values, const QString &mode, bool layout)
+    Q_INVOKABLE void apply(const QVariantMap &values, const QString &mode)
     {
         if (m_process) {
             return;
         }
-        QStringList args{m_source + QStringLiteral("/install.sh"), QStringLiteral("--settings-only"), QStringLiteral("--") + mode,
-                         layout ? QStringLiteral("--layout") : QStringLiteral("--keep-layout")};
+        QStringList args{m_source + QStringLiteral("/install.sh"), QStringLiteral("--settings-only"), QStringLiteral("--") + mode};
         for (auto it = values.cbegin(); it != values.cend(); ++it) {
             args << QStringLiteral("--set") << it.key() + u'=' + it.value().toString();
         }

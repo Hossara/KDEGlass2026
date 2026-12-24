@@ -163,7 +163,7 @@ Rectangle {
             id: icons
             anchors.centerIn: parent
             columns: preview.vertical ? 1 : 5
-            spacing: 6
+            spacing: preview.num("dock_spacing") * 0.55
             verticalItemAlignment: Grid.AlignVCenter
             horizontalItemAlignment: Grid.AlignHCenter
             Repeater {
@@ -172,7 +172,7 @@ Rectangle {
                     required property string modelData
                     required property int index
                     readonly property real zoom: preview.values.dock_magnify === "yes" && index === 2 ? preview.num("dock_zoom") / 100 : 1
-                    width: Math.min(dock.thickness * 0.55 * zoom, dock.thickness - 4)
+                    width: Math.min(dock.thickness * 0.72 * (preview.values.dock_magnify === "yes" ? 0.75 : 1) * zoom, dock.thickness - 4)
                     height: width
                     radius: width * 0.25
                     color: modelData

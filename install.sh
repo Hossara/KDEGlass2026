@@ -14,8 +14,8 @@ Usage: ./install.sh [options]
 
   --dark | --light | --auto   variant to apply; auto follows the time of day
                               (default: the one you have, or dark)
-  --layout | --keep-layout    replace your panels with the menu bar and dock, or keep them
-                              (default: ask)
+  --layout | --keep-layout    replace your panels with the menu bar and dock, or do not touch
+                              them (default: ask the first time, later only adjust them)
   --set NAME=VALUE            change a setting of glass.conf and remember it, can be repeated
   --reset                     forget all remembered settings
   --restore-pins              rebuild the panels with the apps you had pinned before the theme
@@ -164,20 +164,31 @@ fi
 # ------------------------------------------------------------- theme files
 
 say "Building the theme from glass.conf"
-build --out "$ROOT/build/share" >/dev/null
-for item in "${OWNED[@]}"; do
-    rm -rf "${DATA:?}/$item"
-    mkdir -p "$(dirname "$DATA/$item")"
-    cp -R "$ROOT/build/share/$item" "$DATA/$item"
+share=$ROOT/build/share
+style=$(kreadconfig6 --file plasmarc --group Theme --key name)
+[[ $style == Glass2026* ]] || style=${STYLES[0]}
+build --plasma-style "$style" --out "$share" >/dev/null
+if ! diff -rq "$share/plasma/desktoptheme/$style" "$DATA/plasma/desktoptheme/$style" >/dev/null 2>&1; then
+    if [ -e "$DATA/plasma/desktoptheme/$style" ]; then
+        if [ "$style" = "${STYLES[0]}" ]; then style=${STYLES[1]}; else style=${STYLES[0]}; fi
+        build --plasma-style "$style" --out "$share" >/dev/null
+    fi
+    rm -f "$CACHE/plasma_theme_${style}"_v*.kcache
+fi
+for item in "${OWNED[@]}" "plasma/desktoptheme/$style"; do
+    if ! diff -rq "$share/$item" "$DATA/$item" >/dev/null 2>&1; then
+        rm -rf "${DATA:?}/$item"
+        mkdir -p "$(dirname "$DATA/$item")"
+        cp -R "$share/$item" "$DATA/$item"
+    fi
 done
-clear_theme_cache
 
 # The settings app works on its own copy, so this folder can be deleted.
 source=$DATA/glass2026/source
 if [ $settings_only = no ] && [ "$ROOT" != "$source" ]; then
     rm -rf "$source"
     mkdir -p "$source"
-    for item in install.sh uninstall.sh glass.conf tools scripts plasmoid previews wallpapers; do
+    for item in install.sh uninstall.sh glass.conf tools scripts plasmoid helper previews wallpapers; do
         cp -R "$ROOT/$item" "$source/"
     done
 fi
@@ -211,9 +222,12 @@ if [ ! -e "$STATE/theme" ]; then
     kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage \
         --default org.kde.breeze.desktop >"$STATE/theme"
 fi
+kwin_changed=no
 while IFS=$'\t' read -r file group key value; do
     put "$file" "$group" "$key" "$value"
-done <"$ROOT/build/share/settings.tsv"
+done < <(grep -vxFf <(cat "$STATE/applied.tsv" 2>/dev/null) "$share/settings.tsv")
+cmp -s "$share/settings.tsv" "$STATE/applied.tsv" || kwin_changed=yes
+cp "$share/settings.tsv" "$STATE/applied.tsv"
 if [ $have_effect = yes ]; then
     put kwinrc Plugins glass2026Enabled true
     put kwinrc Plugins blurEnabled false
@@ -265,7 +279,9 @@ if [ $live = no ]; then
     exit 0
 fi
 
-if [ "$layout" = ask ]; then
+if [ "$layout" = ask ] && [ -d "$STATE/panels" ]; then
+    layout=update
+elif [ "$layout" = ask ]; then
     layout=no
     if [ -t 0 ]; then
         read -r -p "Replace your panels with the Glass menu bar and dock? A backup is kept. [y/N] " reply
@@ -292,38 +308,55 @@ python3 "$ROOT/scripts/carry-over" "${carry[@]}" "$CONFIG/plasma-org.kde.plasma.
     "$STATE/panels/plasma-org.kde.plasma.desktop-appletsrc" \
     "$DATA/plasma/look-and-feel/$LIGHT" "$DATA/plasma/look-and-feel/$DARK"
 
-dbus org.kde.KWin /KWin org.kde.KWin.reconfigure || true
+[ $kwin_changed = no ] || dbus org.kde.KWin /KWin org.kde.KWin.reconfigure || true
 if [ $have_effect = yes ]; then
-    dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect blur || true
-    dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect glass2026 || true
-    dbus org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect glass2026 || true
+    if ! effect_loaded; then
+        dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect blur || true
+        dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect glass2026 || true
+    fi
     if ! effect_loaded; then
         # For example when KWin was upgraded but the old one is still running.
         dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur || true
         warn "The running KWin did not accept the glass effect yet. It is tried again at the next login."
+    elif [ $kwin_changed = yes ]; then
+        dbus org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect glass2026 || true
     fi
 else
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glass2026 || true
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur || true
 fi
-plasma-apply-lookandfeel -a "$package" "${layout_args[@]}" >/dev/null
-# Applying a theme by hand turns automatic switching off, so set it afterwards.
-if [ "$mode" = auto ]; then
-    kwriteconfig6 --notify --file kdeglobals --group KDE --key AutomaticLookAndFeel --type bool true
+
+# Applying the global theme reloads a lot, so only do it for new colours and the
+# like. The name of the Plasma style does not count, it can be changed alone.
+look="$mode $package $(sed "s/name=${STYLES[1]}$/name=${STYLES[0]}/" "$share"/plasma/look-and-feel/*/contents/defaults \
+    "$share"/color-schemes/* | cksum)"
+if [ "$layout" = yes ] || [ "$look" != "$(cat "$STATE/look" 2>/dev/null)" ]; then
+    plasma-apply-lookandfeel -a "$package" "${layout_args[@]}" >/dev/null
+    # Applying a theme by hand turns automatic switching off, so set it afterwards.
+    if [ "$mode" = auto ]; then
+        kwriteconfig6 --notify --file kdeglobals --group KDE --key AutomaticLookAndFeel --type bool true
+    fi
+    [ "$gtk" = no ] || dbus org.kde.GtkConfig /GtkConfig org.kde.GtkConfig.setGtkTheme Glass2026 || true
+    echo "$look" >"$STATE/look"
 fi
-[ "$gtk" = no ] || dbus org.kde.GtkConfig /GtkConfig org.kde.GtkConfig.setGtkTheme Glass2026 || true
+if [ "$(kreadconfig6 --file plasmarc --group Theme --key name)" != "$style" ]; then
+    plasma-apply-desktoptheme "$style" >/dev/null
+fi
 
-# Popups of the menu bar float below it. Up to Plasma 6.7 this can only be set
-# in the file, for every menu bar where the user has not chosen anything.
-float_popups() {
-    local id group
-    while read -r id; do
-        group=(--file plasmashellrc --group PlasmaViews --group "Panel $id" --key floatingApplets)
-        [ -n "$(kreadconfig6 "${group[@]}")" ] || kwriteconfig6 "${group[@]}" 1
-    done < <(awk -F'[][]' '/^\[/ { id = /^\[Containments\]\[[0-9]+\]$/ ? $4 : "" }
-        id && /^location=3$/ { print id }' "$CONFIG/plasma-org.kde.plasma.desktop-appletsrc")
-}
-[ "$layout" = no ] || sleep 3 # until the new panels are saved
-restart_shell float_popups
+panels=("$share/glass2026" "$STATE/panels.json" \
+    "$DATA/plasma/look-and-feel/$DARK/contents/layouts/org.kde.plasma.desktop-layout.js" "$DATA")
+if [ "$layout" = update ]; then
+    python3 "$ROOT/scripts/update-panels" "${panels[@]}" ||
+        warn "Plasma did not accept the changes to the panels. ./install.sh --layout creates them again."
+elif [ "$layout" = yes ]; then
+    python3 "$ROOT/scripts/update-panels" --record-only "${panels[@]}"
+fi
+for item in "${STYLES[@]}"; do # Plasma has moved on to the new one
+    [ "$item" = "$style" ] || rm -rf "${DATA:?}/plasma/desktoptheme/$item"
+done
 
-say "Done. Log out and in once so that every app and KWin picks up the new theme."
+if [ $settings_only = yes ]; then
+    say "Done."
+else
+    say "Done. Log out and in once so that every app and KWin picks up the new theme."
+fi

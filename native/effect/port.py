@@ -38,7 +38,7 @@ def rename(text):
 
 def header(text):
     text = rename(text)
-    text = swap(text, '#include "scene/item.h"\n', '#include "corners.h"\n#include "scene/borderradius.h"\n#include "scene/item.h"\n')
+    text = swap(text, '#include "scene/item.h"\n', '#include "corners.h"\n#include "panelreveal.h"\n#include "scene/borderradius.h"\n#include "scene/item.h"\n')
     text = swap(text, "    std::unique_ptr<BackgroundEffectItem> blurItem;\n",
                 "    std::unique_ptr<BackgroundEffectItem> blurItem;\n\n"
                 "    /// Outline of the pane, unless it is not a rounded rectangle\n"
@@ -48,7 +48,7 @@ def header(text):
                 "    } m_roundedOnscreenPass;")
     return swap(text, "    int m_noiseStrength;\n",
                 "    int m_noiseStrength;\n    float m_refraction;\n    float m_bezel;\n"
-                "    float m_dispersion;\n    float m_edgeLight;\n    CornerRounder m_corners;\n")
+                "    float m_dispersion;\n    float m_edgeLight;\n    CornerRounder m_corners;\n    PanelReveal m_reveal;\n")
 
 
 def source(text):
@@ -66,7 +66,7 @@ def source(text):
                 "    m_dispersion = GlassConfig::dispersion() / 100.0;\n"
                 "    m_edgeLight = GlassConfig::edgeLight() / 100.0;\n    m_corners.reconfigure();\n")
 
-    text = swap(text, "    if (w->isDesktop()) {\n        return false;", "    if (w->isDesktop() || m_corners.isClearBar(w)) {\n        return false;")
+    text = swap(text, "    if (w->isDesktop()) {\n        return false;", "    if (w->isDesktop() || m_corners.isClearBar(w) || PanelReveal::isHidden(w)) {\n        return false;")
 
     # Work out the outline once per region change, not once per frame.
     text = swap(text, "        data.frame = frame;\n", """        data.frame = frame;

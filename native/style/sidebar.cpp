@@ -20,8 +20,8 @@
 
 namespace
 {
-constexpr int Gap = 8; // between the pane and the window
-constexpr int Inset = 6; // between the pane and the list on it
+constexpr int Gap = 6; // between the pane and the window
+constexpr int Inset = 5; // between the pane and the list on it
 
 /// The user's own settings, and those of the global theme
 QStringList globalsPaths()
@@ -84,7 +84,7 @@ protected:
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(QPen(line, 1));
-        painter.drawRoundedRect(QRectF(rect()).adjusted(Gap + 0.5, 0.5, -0.5, -Gap - 0.5), 12, 12);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(Gap + 0.5, Gap + 0.5, -Gap - 0.5, -Gap - 0.5), 12, 12);
     }
 };
 }
@@ -155,7 +155,7 @@ void GlassSidebar::wrapSidebar()
         m_pane = new Pane(list->parentWidget());
         delete row->replaceWidget(list, m_pane);
         auto layout = new QVBoxLayout(m_pane);
-        layout->setContentsMargins(Gap + Inset, Inset, Inset, Gap + Inset);
+        layout->setContentsMargins(Gap + Inset, Gap + Inset, Gap + Inset, Gap + Inset);
         layout->addWidget(list);
         m_pane->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
         m_pane->show();

@@ -45,7 +45,7 @@ RANGES = {
     "edge_light": (0, 100), "dispersion": (0, 60), "saturation": (100, 300),
     "popup_radius": (2, 40), "dock_radius": (2, 40), "window_radius": (0, 30), "control_radius": (2, 20),
     "titlebar_opacity": (10, 100), "menu_opacity": (10, 100),
-    "dock_zoom": (100, 200), "dock_height": (36, 128), "bar_height": (22, 64),
+    "dock_zoom": (100, 200), "dock_height": (36, 128), "dock_spacing": (4, 32), "bar_height": (22, 64),
     "animation_length": (0, 400),
 }
 CHOICES = {
@@ -55,6 +55,7 @@ CHOICES = {
     "dock_style": ("floating", "attached", "taskbar"),
     "dock_position": ("bottom", "left", "right"),
     "dock_hiding": ("none", "dodge", "auto"),
+    "dock_maximized": ("round", "join"),
     "minimize_effect": ("lamp", "squash", "none"),
 }
 SWITCHES = ("dock_magnify", "wobbly_windows", "kde_style", "floating_sidebar", "gtk_theme", "wallpaper")
@@ -86,7 +87,9 @@ LABELS = {
     "dock_style": ("Dock style", ""), "dock_position": ("Position", "A taskbar is always at the bottom"),
     "dock_magnify": ("Magnify icons under the pointer", "Without it the dock has window previews"),
     "dock_zoom": ("Magnified icon size", ""), "dock_height": ("Dock height", ""),
+    "dock_spacing": ("Space between icons", ""),
     "bar_height": ("Menu bar height", ""), "dock_hiding": ("Hide the dock", ""),
+    "dock_maximized": ("Next to a maximised window", "For a floating dock that is always visible"),
     "animation_length": ("Animation length", "0 turns animations off"),
     "minimize_effect": ("Minimise effect", ""), "wobbly_windows": ("Wobbly windows", ""),
     "kde_style": ("Glass buttons and fields in KDE apps", "System Settings, Dolphin and others"),
@@ -99,14 +102,14 @@ CHOICE_LABELS = {
     "lights": "Red, yellow and green lights", "squares": "Grey squares", "glyphs": "Plain symbols",
     "breeze": "KDE Breeze", "floating": "Menu bar and floating dock", "attached": "Menu bar and attached dock",
     "taskbar": "One taskbar", "none": "None", "dodge": "When a window needs the space", "auto": "Always",
+    "round": "Stay floating and round", "join": "Join the screen edge",
     "lamp": "Lamp", "squash": "Squash", "left": "Left", "right": "Right", "bottom": "Bottom",
 }
 PIXELS = {"shadow_size", "refraction", "edge_width", "popup_radius", "dock_radius", "window_radius", "control_radius",
-          "dock_height", "bar_height"}
+          "dock_height", "dock_spacing", "bar_height"}
 PLAIN = {"blur", "grain"}
-# These only take effect when the panels or desktops are created again.
-NEEDS_LAYOUT = {"dock_style", "dock_position", "dock_magnify", "dock_zoom", "dock_height", "bar_height", "dock_hiding",
-                "wallpaper"}
+# Turning the menu bar and dock into a taskbar, or back, creates the panels again.
+REPLACES_PANELS = {"dock_style"}
 
 
 class SettingsError(Exception):
@@ -153,7 +156,7 @@ def describe(path, base, cfg):
         for key in cp[section]:
             label, hint = LABELS[key]
             item = {"key": key, "label": label, "hint": hint, "value": as_text(cfg[key]),
-                    "standard": as_text(base[key]), "layout": key in NEEDS_LAYOUT}
+                    "standard": as_text(base[key]), "replaces_panels": key in REPLACES_PANELS}
             if key in RANGES:
                 item |= {"type": "range", "low": RANGES[key][0], "high": RANGES[key][1],
                          "unit": " px" if key in PIXELS else "" if key in PLAIN else " %"}
@@ -372,22 +375,37 @@ def fading_bar(svg, prefix, r, top, bottom):
             svg.add(f"{prefix}-{row}{column}" if row or column else f"{prefix}-center", r, r, steps)
 
 
-def pill(svg, prefix, r, gap, fill, opacity):
-    """Rounded highlight that keeps a small distance from the edges."""
+def dock_metrics(cfg):
+    """Sizes in the dock: free space above and below an icon, icon, tile around it."""
+    height, spacing = cfg["dock_height"], cfg["dock_spacing"]
+    pad = max(5, min(round(height * 0.14), 12))
+    icon = height - 2 * pad
+    around = max(1, min((spacing - 2) // 2, pad - 3))
+    return {"pad": pad, "icon": icon, "pitch": icon + spacing, "gap_across": pad - around,
+            "gap_along": (spacing - 2 * around) / 2}
+
+
+def tile(svg, prefix, r, gap_x, gap_y, fill, opacity, rim=0.0):
+    """Rounded tile with free space around it, inside its own frame."""
     svg.newline()
-    size, span = r + gap, 16
-    paint = attrs(fill, opacity)
+    span, paint = 16, attrs(fill, opacity)
     svg.add(f"{prefix}-center", span, span, [f'<rect width="{span}" height="{span}" {paint}/>'])
     for side in ("top", "bottom", "left", "right"):
         flat = side in ("top", "bottom")
+        gap = gap_y if flat else gap_x
         at = gap if side in ("top", "left") else 0
-        svg.add(f"{prefix}-{side}", span if flat else size, size if flat else span, [
-            f'<rect y="{at}" width="{span}" height="{r}" {paint}/>' if flat
-            else f'<rect x="{at}" width="{r}" height="{span}" {paint}/>'])
+        shapes = [f'<rect y="{n(at)}" width="{span}" height="{r}" {paint}/>' if flat
+                  else f'<rect x="{n(at)}" width="{r}" height="{span}" {paint}/>']
+        if rim and side == "top":
+            shapes.append(f'<rect y="{n(at)}" width="{span}" height="1" {attrs("#ffffff", rim)}/>')
+        svg.add(f"{prefix}-{side}", span if flat else r + gap, r + gap if flat else span, shapes)
     for corner, (right, bottom) in CORNERS.items():
-        svg.add(f"{prefix}-{corner}", size, size, [
-            f'<path transform="translate({0 if right else gap} {0 if bottom else gap})" '
-            f'd="{wedge(right, bottom, r, r)}" {paint}/>'])
+        shapes = [f'<path d="{wedge(right, bottom, r, r)}" {paint}/>']
+        if rim and not bottom:
+            light = svg.gradient("linear", f'x1="0" y1="0" x2="0" y2="{r}"', [(0, "#ffffff", rim), (1, "#ffffff", 0)])
+            shapes.append(f'<path d="{ring(right, bottom, r, r, r - 1)}" {attrs(light, 1)}/>')
+        svg.add(f"{prefix}-{corner}", r + gap_x, r + gap_y, [
+            f'<g transform="translate({n(0 if right else gap_x)} {n(0 if bottom else gap_y)})">{"".join(shapes)}</g>'])
 
 
 def shadow(svg, r, size, strength, drop):
@@ -447,7 +465,7 @@ def shadow(svg, r, size, strength, drop):
 
 # ------------------------------------------------------------ plasma style
 
-def glass_surface(cfg, r, opacity, padding, with_shadow=True, north=None, thick=None):
+def glass_surface(cfg, r, opacity, padding, with_shadow=True, north=None):
     rim = cfg["rim"] / 100
     svg = Svg()
     base_r = r
@@ -469,12 +487,11 @@ def glass_surface(cfg, r, opacity, padding, with_shadow=True, north=None, thick=
     svg.newline()
     svg.margins("", "margin", padding)
     if north is not None:
-        svg.margins("north-", "margin", 2, 6)
+        svg.margins("north-", "margin", 2, 8)
         for side in ("south-", "west-", "east-"):
             svg.margins(side, "margin", padding)
-    if thick is not None:
         svg.add("thick-center", 4, 4, [])
-        svg.margins("thick-", "margin", thick)
+        svg.margins("thick-", "margin", padding + 3)
     svg.hint("hint-stretch-borders")
     if with_shadow:
         size = cfg["shadow_size"]
@@ -553,7 +570,7 @@ def controls(cfg):
     # Behind the panel item whose popup is open, and the current tab.
     svg = Svg()
     for prefix in ("north-", "south-", "west-", "east-", ""):
-        pill(svg, prefix + "active-tab", 9, 2, "Text", 0.20)
+        tile(svg, prefix + "active-tab", 9, 0, 3, "Text", 0.20)
     svg.hint("hint-stretch-borders")
     files["widgets/tabbar.svg"] = svg
 
@@ -575,36 +592,50 @@ def controls(cfg):
 
 
 def tasks(cfg):
-    r = min(cfg["dock_radius"] - 4, 14) if cfg["dock_radius"] > 6 else 2
+    m = dock_metrics(cfg)
+    # Round like the dock itself, seen from further inside.
+    r = max(2, min(cfg["dock_radius"] - m["gap_across"], 14, m["icon"] // 2))
     rim = cfg["rim"] / 100
     svg = Svg()
     for prefix in ("", "north-", "west-", "east-"):
-        frame(svg, prefix + "normal", r, "Text", 0.09)
-        frame(svg, prefix + "minimized", r, "Text", 0.04)
-        frame(svg, prefix + "hover", r, "Text", 0.16, rim=0.10 * rim)
-        frame(svg, prefix + "focus", r, "Text", 0.20, edge=0.06, rim=0.20 * rim)
-        frame(svg, prefix + "attention", r, "NeutralText", 0.45, edge=0.10)
-        frame(svg, prefix + "progress", r, "Highlight", 0.40)
+        gaps = (m["gap_across"], m["gap_along"]) if prefix in ("west-", "east-") else (m["gap_along"], m["gap_across"])
+        tile(svg, prefix + "normal", r, *gaps, "Text", 0.09)
+        tile(svg, prefix + "minimized", r, *gaps, "Text", 0.04)
+        tile(svg, prefix + "hover", r, *gaps, "Text", 0.16, rim=0.10 * rim)
+        tile(svg, prefix + "focus", r, *gaps, "Text", 0.20, rim=0.20 * rim)
+        tile(svg, prefix + "attention", r, *gaps, "NeutralText", 0.45)
+        tile(svg, prefix + "progress", r, *gaps, "Highlight", 0.40)
     svg.newline()
-    svg.margins("normal-", "margin", 4)
+    # The task manager makes a task as long as the panel is thick, plus these
+    # margins times its "iconSpacing". One pixel lets that setting (see the
+    # layout script) give any distance between icons, also a smaller one.
+    for prefix in ("", "north-", "west-", "east-"):
+        if prefix in ("west-", "east-"):
+            svg.margins(prefix + "normal-", "margin", 1, m["pad"], 0.001, m["pad"])
+        else:
+            svg.margins(prefix + "normal-", "margin", m["pad"], 0.001, m["pad"], 1)
     svg.hint("hint-stretch-borders")
     return svg
 
 
-def plasma_style(cfg, out):
-    base = out / "plasma/desktoptheme" / STYLE
+def plasma_style(cfg, out, style):
+    base = out / "plasma/desktoptheme" / style
     pop, dock = cfg["popup_radius"], cfg["dock_radius"]
     tip = min(pop, 11)
     normal, solid = cfg["opacity"] / 100, max(cfg["opacity"], cfg["solid_opacity"]) / 100
     bar = cfg["bar_opacity"] / 100
+    # Buttons in a corner of a popup follow its curve when both arcs share a centre.
+    padding = max(6, min(pop - cfg["control_radius"], 14))
+    dock_padding = dock_metrics(cfg)["pad"]
     files = {}
     # Plasma picks a folder: none = normal, translucent = panel set to
     # translucent, solid = adaptive panel under a window, opaque = no blur.
     for folder, level, north in (("", normal, bar), ("translucent/", normal, bar),
                                  ("solid/", solid, solid), ("opaque/", 1, 1)):
         # The lower layer of a popup needs to stay readable over busy windows.
-        files[folder + "dialogs/background.svg"] = glass_surface(cfg, pop, min(level * 1.12, 1), 6)
-        files[folder + "widgets/panel-background.svg"] = glass_surface(cfg, dock, level, 5, north=north, thick=9)
+        files[folder + "dialogs/background.svg"] = glass_surface(cfg, pop, min(level * 1.12, 1), padding)
+        files[folder + "widgets/panel-background.svg"] = glass_surface(
+            cfg, dock, level, dock_padding, north=north)
         files[folder + "widgets/tooltip.svg"] = glass_surface(cfg, tip, min(level * 1.25, 1), 6)
         if folder != "opaque/":
             # Desktop widgets share the wallpaper's surface, so KWin cannot blur
@@ -618,7 +649,7 @@ def plasma_style(cfg, out):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(str(svg), encoding="utf-8")
     write_json(base / "metadata.json", {
-        "KPlugin": {"Id": STYLE, "Name": "Glass 2026", "Version": VERSION, "License": "GPL-2.0-or-later",
+        "KPlugin": {"Id": style, "Name": "Glass 2026", "Version": VERSION, "License": "GPL-2.0-or-later",
                     "Description": "Clear glass panels and popups that follow the colour scheme",
                     "Authors": AUTHORS, "Category": ""},
         "X-Plasma-API": "5.0"})
@@ -727,12 +758,20 @@ def decoration_keys(cfg):
 DOCK_APPS = ("preferred://filemanager,preferred://browser,applications:org.kde.konsole.desktop,"
              "applications:org.kde.kate.desktop,applications:systemsettings.desktop")
 
-LAYOUT_JS = """// Generated by tools/build.py from glass.conf.
+# Shared by the layout of the global theme and by live changes to the panels.
+PANELS_JS = """// Generated by tools/build.py from glass.conf.
 const opt = %(options)s;
-// Pinned apps by screen, filled in by scripts/carry-over from the old panels.
-const pins = {};
-// Wallpapers by screen, only with wallpaper = no.
-const wallpapers = {};
+const TASKS = ["org.kde.plasma.icontasks", "org.glass2026.dock", "org.kde.plasma.taskmanager"];
+const HELPER = "org.glass2026.helper";
+
+function configure(widget, settings) {
+    for (const group in settings) {
+        widget.currentConfigGroup = [group];
+        for (const key in settings[group]) {
+            widget.writeConfig(key, settings[group][key]);
+        }
+    }
+}
 
 function add(panel, type, settings) {
     if (knownWidgetTypes.indexOf(type) < 0) {
@@ -740,39 +779,31 @@ function add(panel, type, settings) {
     }
     const widget = panel.addWidget(type);
     if (widget && settings) {
-        for (const group in settings) {
-            widget.currentConfigGroup = [group];
-            for (const key in settings[group]) {
-                widget.writeConfig(key, settings[group][key]);
-            }
-        }
+        configure(widget, settings);
     }
     return widget;
 }
 
-function floatPopups(panel) { // keep popups away from the edges of the screen
-    if ("floatingApplets" in panel) { // Plasma 6.8, install.sh does it before that
-        panel.floatingApplets = true;
-    }
+function dockType() {
+    return opt.magnify && knownWidgetTypes.indexOf("org.glass2026.dock") >= 0 ? "org.glass2026.dock"
+                                                                              : "org.kde.plasma.icontasks";
 }
 
-function pinnedApps(screen) { // null: whatever the task manager has by default
-    const screens = Object.keys(pins);
-    if (screens.length > 0) {
-        return pins[screen in pins ? screen : screens[0]];
-    }
-    return opt.apps.split(",").filter(app => app.indexOf("applications:") !== 0
-        || applicationExists(app.slice("applications:".length))).join(",");
+function dockSettings() {
+    return dockType() === "org.glass2026.dock" ? {zoom: opt.zoom, spacing: opt.spacing}
+                                               : {iconSpacing: opt.pitch - opt.dockHeight, fill: false, maxStripes: 1};
 }
 
-function addDock(panel, screen) {
-    const magnify = opt.magnify && knownWidgetTypes.indexOf("org.glass2026.dock") >= 0;
-    const settings = magnify ? {zoom: opt.zoom} : {iconSpacing: 1, fill: false};
-    const apps = pinnedApps(screen);
+function addDock(panel, apps) { // apps is null: whatever the task manager has by default
+    const settings = dockSettings();
     if (apps !== null) {
-        settings.launchers = apps;
+        settings.launchers = apps.split(","); // a running task manager needs a list
     }
-    add(panel, magnify ? "org.glass2026.dock" : "org.kde.plasma.icontasks", {General: settings});
+    return add(panel, dockType(), {General: settings});
+}
+
+function helperSettings() {
+    return {keepFloating: opt.maximized === "round", exactIcons: true};
 }
 
 function addStatus(panel) {
@@ -784,21 +815,31 @@ function addStatus(panel) {
 
 const menu = {General: {icon: "start-here-kde-symbolic"}};
 
-for (let screen = 0; screen < screenCount; ++screen) {
+function styleDock(panel) {
+    if (opt.style !== "taskbar") {
+        panel.location = opt.position;
+        panel.alignment = "center";
+        panel.lengthMode = "fit";
+    }
+    panel.height = opt.dockHeight;
+    panel.floating = opt.style !== "attached";
+    panel.hiding = opt.hiding;
+}
+
+function createPanels(screen, apps) {
     if (opt.style === "taskbar") {
         const bar = new Panel;
         bar.screen = screen;
         bar.location = "bottom";
-        bar.height = opt.dockHeight;
-        bar.floating = true;
         bar.opacity = "translucent";
-        bar.hiding = opt.hiding;
+        styleDock(bar);
         add(bar, "org.kde.plasma.kickoff", menu);
         add(bar, "org.kde.plasma.panelspacer");
-        addDock(bar, screen);
+        addDock(bar, apps);
         add(bar, "org.kde.plasma.panelspacer");
         addStatus(bar);
-        continue;
+        add(bar, HELPER, {General: helperSettings()});
+        return;
     }
 
     const top = new Panel;
@@ -811,20 +852,36 @@ for (let screen = 0; screen < screenCount; ++screen) {
     add(top, "org.kde.plasma.appmenu");
     add(top, "org.kde.plasma.panelspacer");
     addStatus(top);
-    floatPopups(top);
+    add(top, HELPER, {General: {floatPopups: true}});
 
     const dock = new Panel;
     dock.screen = screen;
-    dock.location = opt.position;
-    dock.height = opt.dockHeight;
-    dock.alignment = "center";
-    dock.lengthMode = "fit";
-    dock.floating = opt.style === "floating";
     dock.opacity = "translucent";
-    dock.hiding = opt.hiding;
+    styleDock(dock);
     add(dock, "org.kde.plasma.kickerdash");
-    addDock(dock, screen);
+    addDock(dock, apps);
     add(dock, "org.kde.plasma.trash");
+    add(dock, HELPER, {General: helperSettings()});
+}
+"""
+
+LAYOUT_JS = """
+// Pinned apps by screen, filled in by scripts/carry-over from the old panels.
+const pins = {};
+// Wallpapers by screen, only with wallpaper = no.
+const wallpapers = {};
+
+function pinnedApps(screen) {
+    const screens = Object.keys(pins);
+    if (screens.length > 0) {
+        return pins[screen in pins ? screen : screens[0]];
+    }
+    return opt.apps.split(",").filter(app => app.indexOf("applications:") !== 0
+        || applicationExists(app.slice("applications:".length))).join(",");
+}
+
+for (let screen = 0; screen < screenCount; ++screen) {
+    createPanels(screen, pinnedApps(screen));
 }
 
 for (const desktop of desktops()) {
@@ -839,13 +896,115 @@ for (const desktop of desktops()) {
 }
 """
 
+# Changes the panels of a running Plasma. Only what differs from "before" is
+# touched, so that changes made in Plasma's own edit mode stay.
+UPDATE_JS = """
+const before = {};
+const differs = (...names) => names.some(name => before[name] !== opt[name]);
 
-def global_theme(cfg, out):
+function firstOf(panel, types) {
+    return panel.widgets().find(widget => types.indexOf(widget.type) >= 0) ?? null;
+}
+
+function pinsOf(widget) {
+    widget.currentConfigGroup = ["General"];
+    const apps = String(widget.readConfig("launchers", ""));
+    return apps.length > 0 ? apps : null;
+}
+
+function helper(panel, settings) {
+    const widget = firstOf(panel, [HELPER]);
+    if (widget) {
+        configure(widget, {General: settings});
+        widget.reloadConfig();
+    } else {
+        add(panel, HELPER, {General: settings});
+    }
+}
+
+function updateDock(panel, tasks) {
+    if (differs("style", "position", "dockHeight", "hiding")) {
+        styleDock(panel);
+    }
+    if (tasks.type !== dockType() && tasks.type !== "org.kde.plasma.taskmanager" && differs("magnify")) {
+        const at = tasks.index;
+        const apps = pinsOf(tasks);
+        tasks.remove();
+        addDock(panel, apps).index = at;
+    } else if (tasks.type === dockType() && differs("dockHeight", "pitch", "spacing", "zoom")) {
+        configure(tasks, {General: dockSettings()});
+        tasks.reloadConfig();
+    }
+    helper(panel, helperSettings());
+}
+
+const oldPanels = panels();
+const kinds = oldPanels.map(panel => {
+    const tasks = firstOf(panel, TASKS);
+    const tray = firstOf(panel, ["org.kde.plasma.systemtray"]);
+    return tasks ? (tray ? "taskbar" : "dock") : tray && panel.location === "top" ? "bar" : "other";
+});
+if ((opt.style === "taskbar") !== kinds.includes("taskbar")) {
+    // From a menu bar and dock to a taskbar, or back.
+    const apps = {};
+    oldPanels.forEach((panel, i) => {
+        const tasks = firstOf(panel, TASKS);
+        if (kinds[i] !== "other" && tasks) {
+            apps[panel.screen] = pinsOf(tasks);
+        }
+    });
+    const first = Object.keys(apps)[0];
+    for (let screen = 0; screen < screenCount; ++screen) {
+        createPanels(screen, screen in apps ? apps[screen] : first !== undefined ? apps[first] : null);
+    }
+    oldPanels.forEach((panel, i) => {
+        if (kinds[i] !== "other") {
+            panel.remove();
+        }
+    });
+} else {
+    oldPanels.forEach((panel, i) => {
+        if (kinds[i] === "bar") {
+            if (differs("barHeight")) {
+                panel.height = opt.barHeight;
+            }
+            if (!firstOf(panel, [HELPER])) {
+                helper(panel, {floatPopups: true});
+            }
+        } else if (kinds[i] !== "other") {
+            updateDock(panel, firstOf(panel, TASKS));
+        }
+    });
+}
+
+// null: leave the wallpaper alone. Otherwise the ones to go back to, by screen.
+const wallpapers = null;
+for (const desktop of wallpapers ? desktops() : []) {
+    const old = wallpapers.screens[desktop.screen];
+    desktop.wallpaperPlugin = old ? old.plugin : "org.kde.image";
+    for (const [group, settings] of old ? old.settings : [[["General"], {Image: wallpapers.image}]]) {
+        desktop.currentConfigGroup = ["Wallpaper", desktop.wallpaperPlugin].concat(group);
+        for (const key in settings) {
+            desktop.writeConfig(key, settings[key]);
+        }
+    }
+    desktop.reloadConfig();
+}
+print("glass2026 done");
+"""
+
+
+def global_theme(cfg, out, style):
     hiding = {"none": "none", "dodge": "dodgewindows", "auto": "autohide"}[cfg["dock_hiding"]]
     options = {"style": cfg["dock_style"], "position": cfg["dock_position"], "hiding": hiding,
                "magnify": cfg["dock_magnify"], "zoom": cfg["dock_zoom"], "apps": DOCK_APPS,
                "dockHeight": cfg["dock_height"], "barHeight": cfg["bar_height"],
+               "spacing": cfg["dock_spacing"], "pitch": dock_metrics(cfg)["pitch"],
+               "maximized": cfg["dock_maximized"], "wallpaper": cfg["wallpaper"],
                "clockSize": 10 if cfg["dock_style"] != "taskbar" else 12}
+    panels = PANELS_JS % {"options": json.dumps(options, indent=4)}
+    write_json(out / "glass2026/panels.json", options)
+    (out / "glass2026/panels.js").write_text(panels + UPDATE_JS, encoding="utf-8")
     for mode in PALETTE:
         ident = f"org.glass2026.{mode.lower()}.desktop"
         base = out / "plasma/look-and-feel" / ident
@@ -861,7 +1020,7 @@ def global_theme(cfg, out):
             "[kdeglobals][KDE]": {"widgetStyle": STYLE if cfg["kde_style"] else "Breeze"},
             "[kdeglobals][General]": {"ColorScheme": f"{STYLE}{mode}"},
             "[kdeglobals][Icons]": {"Theme": "breeze" if mode == "Light" else "breeze-dark"},
-            "[plasmarc][Theme]": {"name": STYLE},
+            "[plasmarc][Theme]": {"name": style},
             "[kcminputrc][Mouse]": {"cursorTheme": "breeze_cursors" if mode == "Dark" else "Breeze_Light"},
             "[kwinrc][org.kde.kdecoration2]": deco,
         }
@@ -872,7 +1031,7 @@ def global_theme(cfg, out):
             encoding="utf-8")
         shutil.copytree(ROOT / "previews" / mode.lower(), base / "contents/previews")
         (base / "contents/layouts/org.kde.plasma.desktop-layout.js").write_text(
-            LAYOUT_JS % {"options": json.dumps(options, indent=4)}, encoding="utf-8")
+            panels + LAYOUT_JS, encoding="utf-8")
 
 
 def runtime_settings(cfg, out):
@@ -1099,6 +1258,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=ROOT / "glass.conf")
     parser.add_argument("--out", type=Path, default=ROOT / "build/share", help="output folder; it is replaced")
+    parser.add_argument("--plasma-style", default=STYLE, metavar="NAME",
+                        help="folder of the Plasma style; a new name makes a running Plasma load it")
     parser.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", dest="overrides")
     parser.add_argument("--user", type=Path, metavar="FILE", help="saved settings that change those of --config")
     parser.add_argument("--save", action="store_true", help="write the settings to the --user file and stop")
@@ -1127,12 +1288,13 @@ def main():
             sys.exit(f"{out} is not empty and was not made by this script")
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    plasma_style(cfg, out)
+    plasma_style(cfg, out, args.plasma_style)
     for mode in PALETTE:
         color_scheme(cfg, mode, out)
-    global_theme(cfg, out)
+    global_theme(cfg, out, args.plasma_style)
     gtk_theme(cfg, out)
     shutil.copytree(ROOT / "plasmoid", out / "plasma/plasmoids/org.glass2026.dock")
+    shutil.copytree(ROOT / "helper", out / "plasma/plasmoids/org.glass2026.helper")
     shutil.copytree(ROOT / "wallpapers", out / "wallpapers", ignore=shutil.ignore_patterns("*.py"))
     runtime_settings(cfg, out)
     print(f"Theme files written to {out}")

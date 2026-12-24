@@ -22,7 +22,7 @@ PlasmoidItem {
     readonly property real dotSpace: 6
     readonly property real largest: Math.max(16, thickness - 2 * dotSpace)
     readonly property real iconSize: Math.round(largest / zoom)
-    readonly property real cell: Math.round(iconSize * 1.18)
+    readonly property real cell: iconSize + Plasmoid.configuration.spacing
     readonly property real reach: cell * 2.4
     readonly property real spread: 0.62 * (zoom - 1) * reach / 2
     readonly property real sidePadding: Math.ceil(spread + (largest - iconSize) / 4)

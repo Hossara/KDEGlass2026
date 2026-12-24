@@ -86,9 +86,9 @@ reinstalls and deleting this folder. `./install.sh --reset` forgets them.
 The terminal does the same, and remembers what you set:
 
 ```sh
-./install.sh --layout --set dock_style=taskbar --set window_style=squares
-./install.sh --layout --set dock_magnify=yes --set dock_height=72
-./install.sh --keep-layout --set accent=#ff375f --set opacity=30
+./install.sh --set dock_style=taskbar --set window_style=squares
+./install.sh --set dock_magnify=yes --set dock_height=72
+./install.sh --set accent=#ff375f --set opacity=30
 ```
 
 All settings and their defaults are explained in [`glass.conf`](glass.conf).
@@ -107,7 +107,8 @@ All settings and their defaults are explained in [`glass.conf`](glass.conf).
 | `gtk_theme` | `yes`, `no` |
 | `wallpaper` | `yes`, `no` (keep the one you have) |
 
-Dock settings need `--layout`, because they rebuild the panels.
+Changes are applied to the running desktop: your panels, widgets and pinned
+apps stay. Only switching to or from `taskbar` replaces the panels.
 
 Blur, refraction, edge light, colour fringing, saturation and grain can also be
 changed live in **System Settings > Window Management > Desktop Effects > Glass

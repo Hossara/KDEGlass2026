@@ -1,0 +1,115 @@
+// SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+import QtQuick
+import QtQuick.Window
+import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasmoid
+
+/**
+ * Has no looks of its own. It adjusts a few details of the panel it is in that
+ * neither the theme nor Plasma's scripting can reach. Everything is looked up by
+ * name and left alone when it is not there, so another Plasma version at worst
+ * shows its normal panel.
+ */
+PlasmoidItem {
+    id: root
+
+    readonly property bool keepFloating: Plasmoid.configuration.keepFloating
+    property var frame: null // the item that draws the panel
+    property var watched: []
+
+    preferredRepresentation: fullRepresentation
+    fullRepresentation: Item {}
+    Plasmoid.status: PlasmaCore.Types.HiddenStatus
+
+    onParentChanged: Qt.callLater(start)
+    onKeepFloatingChanged: {
+        frame?.stateTriggersChanged(); // Plasma decides anew
+        stayFloating();
+    }
+    Component.onCompleted: Qt.callLater(start)
+
+    function start(): void {
+        let item = root.parent;
+        while (item && !("floatingnessTarget" in item)) {
+            item = item.parent;
+        }
+        if (!item || item === frame) {
+            return;
+        }
+        frame = item;
+        stayFloating();
+        const panel = root.Window.window;
+        if (Plasmoid.configuration.floatPopups && panel && "floatingApplets" in panel) {
+            panel.floatingApplets = true;
+            Plasmoid.configuration.floatPopups = false; // from now on it is the user's choice
+        }
+        tune();
+    }
+
+    function stayFloating(): void {
+        if (keepFloating && frame && frame.floating && frame.floatingnessTarget < 1) {
+            frame.floatingnessTarget = 1;
+        }
+    }
+
+    Connections {
+        target: root.frame
+        ignoreUnknownSignals: true
+        function onFloatingnessTargetChanged(): void {
+            root.stayFloating();
+        }
+    }
+
+    // Widgets and tasks come and go, so look again when a list changes.
+    function watch(item: var): void {
+        if (watched.indexOf(item) < 0) {
+            watched.push(item);
+            item.childrenChanged.connect(() => settle.restart());
+        }
+    }
+
+    Timer {
+        id: settle
+        interval: 30
+        onTriggered: root.tune()
+    }
+
+    function tune(): void {
+        const container = root.parent;
+        if (!container?.parent) {
+            return;
+        }
+        watch(container.parent);
+        // Plasma leaves 4 pixels at the ends of a thin menu bar, too few for a highlight.
+        const area = container.parent.parent;
+        if (Plasmoid.location === PlasmaCore.Types.TopEdge && !frame?.floating && "marginHighlightSvg" in area) {
+            area.anchors.leftMargin = area.anchors.rightMargin = 10;
+        }
+        for (const other of container.parent.children) {
+            if (other !== container && other.applet) {
+                adjust(other, 0);
+            }
+        }
+    }
+
+    function adjust(item: var, depth: int): void {
+        if (Plasmoid.configuration.exactIcons && item.roundToIconSize === true) {
+            item.roundToIconSize = false;
+        }
+        // The row of tasks, and the outer items of a widget, which are filled later.
+        if (depth < 5 || "stripeCount" in item) {
+            watch(item);
+        }
+        // The highlight behind an open widget is as wide as its text: add some room.
+        const highlight = item.objectName === "org.kde.desktop-CompactApplet" ? item.expandedFeedback : null;
+        if (highlight && Plasmoid.formFactor !== PlasmaCore.Types.Vertical) {
+            highlight.anchors.leftMargin = -6;
+            highlight.anchors.rightMargin = -6;
+        }
+        for (const child of item.children) {
+            adjust(child, depth + 1);
+        }
+    }
+}

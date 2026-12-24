@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0">
+    <kcfgfile name=""/>
+    <group name="General">
+        <entry name="keepFloating" type="Bool">
+            <label>Keep a floating panel round and away from the edge next to maximised windows</label>
+            <default>false</default>
+        </entry>
+        <entry name="exactIcons" type="Bool">
+            <label>Draw icons in the size the panel has room for, not only in 22, 32, 48 or 64 pixels</label>
+            <default>false</default>
+        </entry>
+        <entry name="floatPopups" type="Bool">
+            <label>Let popups float the next time the panel is loaded</label>
+            <default>false</default>
+        </entry>
+    </group>
+</kcfg>

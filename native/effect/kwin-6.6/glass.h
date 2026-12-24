@@ -11,6 +11,7 @@
 #include "effect/effect.h"
 #include "opengl/glutils.h"
 #include "corners.h"
+#include "panelreveal.h"
 #include "scene/borderradius.h"
 #include "scene/item.h"
 
@@ -171,6 +172,7 @@ private:
     float m_dispersion;
     float m_edgeLight;
     CornerRounder m_corners;
+    PanelReveal m_reveal;
 
     struct OffsetStruct
     {

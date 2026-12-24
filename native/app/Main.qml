@@ -19,7 +19,8 @@ QQC2.ApplicationWindow {
     property int page: 0
     readonly property var changed: settings.filter(item => values[item.key] !== item.value)
     readonly property bool dirty: changed.length > 0 || mode !== theme.mode
-    readonly property bool needsLayout: changed.some(item => item.layout)
+    // From a menu bar and dock to one taskbar, or back
+    readonly property bool replacesPanels: changed.some(item => item.replaces_panels && [item.value, values[item.key]].includes("taskbar"))
 
     function reload() {
         const next = {};
@@ -37,13 +38,13 @@ QQC2.ApplicationWindow {
         message.visible = false;
     }
 
-    function apply(layout) {
+    function apply() {
         message.visible = false;
         const next = {};
         for (const item of changed) {
             next[item.key] = values[item.key];
         }
-        theme.apply(next, mode, layout);
+        theme.apply(next, mode);
     }
 
     title: "Glass 2026 Settings"
@@ -206,7 +207,7 @@ QQC2.ApplicationWindow {
                     icon.name: "dialog-ok-apply"
                     highlighted: true
                     enabled: window.dirty
-                    onClicked: window.needsLayout ? question.open() : window.apply(false)
+                    onClicked: window.replacesPanels ? question.open() : window.apply()
                 }
             }
         }
@@ -217,13 +218,13 @@ QQC2.ApplicationWindow {
         anchors.centerIn: parent
         width: Kirigami.Units.gridUnit * 24
         modal: true
-        title: "Rebuild the panels?"
+        title: "Replace the panels?"
         standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        onAccepted: window.apply(true)
+        onAccepted: window.apply()
         QQC2.Label {
             width: parent.width
             wrapMode: Text.WordWrap
-            text: "Changes to the dock, the menu bar or the wallpaper create your panels again. Your pinned apps are kept, but other widgets you added to a panel or the desktop are removed."
+            text: "Switching between a taskbar and a menu bar with a dock creates new panels. Your pinned apps are kept, but other widgets you added to these panels are removed."
         }
     }
 }

@@ -23,6 +23,10 @@ if [ $live = yes ] && [ -s "$STATE/theme" ]; then
         plasma-apply-lookandfeel -a org.kde.breeze.desktop >/dev/null 2>&1 || true
 fi
 
+case $(kreadconfig6 --file plasmarc --group Theme --key name) in
+    Glass2026*) kwriteconfig6 --file plasmarc --group Theme --key name --delete ;;
+esac
+
 if [ -s "$STATE/settings" ]; then
     say "Restoring your settings"
     gtk=Breeze
@@ -63,7 +67,7 @@ if [ -d "$STATE/panels" ]; then
     restart_shell restore_panels
 fi
 
-for item in "${OWNED[@]}" glass2026; do
+for item in "${OWNED[@]}" "${STYLES[@]/#/plasma/desktoptheme/}" glass2026; do
     rm -rf "${DATA:?}/$item"
 done
 clear_theme_cache

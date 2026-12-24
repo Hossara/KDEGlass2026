@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{"Name": "KDE Glass 2026 contributors"}],
+        "Category": "Miscellaneous",
+        "Description": "Invisible helper that fine-tunes the panels of the Glass 2026 theme",
+        "Icon": "preferences-desktop-theme-global",
+        "Id": "org.glass2026.helper",
+        "License": "GPL-2.0-or-later",
+        "Name": "Glass 2026 Panel Helper",
+        "Version": "1.0.0"
+    },
+    "NoDisplay": true,
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -119,6 +119,16 @@ public:
                 QProxyStyle::drawComplexControl(control, &rest, painter, widget);
                 return;
             }
+        } else if (control == CC_ScrollBar) {
+            // Leave out the line that Breeze draws between a scroll bar and the page.
+            const QRect line = option->state & State_Horizontal
+                ? QRect(0, 0, option->rect.width(), 1)
+                : alignedRect(option->direction, Qt::AlignLeft, QSize(1, option->rect.height()), option->rect);
+            painter->save();
+            painter->setClipRegion(QRegion(option->rect).subtracted(line), Qt::IntersectClip);
+            QProxyStyle::drawComplexControl(control, option, painter, widget);
+            painter->restore();
+            return;
         } else if (control == CC_SpinBox) {
             const auto spin = qstyleoption_cast<const QStyleOptionSpinBox *>(option);
             if (spin && spin->frame && (spin->subControls & SC_SpinBoxFrame)) {

@@ -15,10 +15,10 @@ PLUGIN_FILES='/((org\.glass2026\.decoration|glass2026|kwin_glass2026_config|glas
 
 # Folders and files the theme owns below $DATA.
 OWNED=(
-    plasma/desktoptheme/Glass2026
     "plasma/look-and-feel/$LIGHT"
     "plasma/look-and-feel/$DARK"
     plasma/plasmoids/org.glass2026.dock
+    plasma/plasmoids/org.glass2026.helper
     color-schemes/Glass2026Light.colors
     color-schemes/Glass2026Dark.colors
     themes/Glass2026
@@ -26,6 +26,10 @@ OWNED=(
     glass2026/Glass2026DarkWindow.colors
     wallpapers/Glass2026
 )
+
+# The Plasma style has two names that take turns: a running Plasma loads a style
+# anew only when its name changes.
+STYLES=(Glass2026 Glass2026B)
 
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m==>\033[0m %s\n' "$*" >&2; }
