@@ -57,11 +57,12 @@ def restored(apps, old_apps, force):
     """Undoes the pins that early versions of install.sh put over the user's own."""
     if not old_apps:
         return apps
-    first = next(iter(old_apps.values()))
+    # For a screen without pins of its own, use those of another screen.
+    first = next((value for value in old_apps.values() if value), None)
     default = OLD_DEFAULT.split(",")
     result = {}
     for screen, value in apps.items():
-        old = old_apps.get(screen, first)
+        old = old_apps.get(screen) or first
         # Apps may have been added since, so look for the run of apps in the middle.
         ours = ",".join(default[2:]) in (value or "") and ",".join(default[2:]) not in (old or "")
         if force or ours:

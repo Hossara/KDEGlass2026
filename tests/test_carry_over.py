@@ -105,6 +105,12 @@ class CarryOverTest(unittest.TestCase):
                                    panels((1, "org.kde.plasma.icontasks", mine))),
                          {"0": mine + ",applications:new.desktop", "1": mine})
 
+    def test_pins_of_another_screen_replace_missing_ones(self):
+        mine = "applications:mine.desktop"
+        self.assertEqual(self.pins(panels((0, "org.kde.plasma.icontasks", OLD_DEFAULT), (1, "org.kde.plasma.icontasks", mine)),
+                                   panels((0, "org.kde.plasma.icontasks", None), (1, "org.kde.plasma.icontasks", mine))),
+                         {"0": mine, "1": mine})
+
     def test_pins_chosen_since_then_win(self):
         self.assertEqual(self.pins(panels((0, "org.kde.plasma.icontasks", "applications:new.desktop")),
                                    panels((0, "org.kde.plasma.icontasks", "applications:old.desktop"))),
