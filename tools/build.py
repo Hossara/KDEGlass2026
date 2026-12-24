@@ -715,6 +715,27 @@ def runtime_settings(cfg, out):
 
 # -------------------------------------------------------------- GTK themes
 
+def title_buttons(cfg, major, idle):
+    """Round coloured window buttons for apps that draw their own title bar."""
+    if cfg["window_style"] != "lights":
+        return ""
+    if major == 3:
+        button, dot, shrink = "headerbar button.titlebutton:not(.glass)", "", "-gtk-icon-transform: scale(0.6); margin: -2px;"
+        css = (f"{button}, {button}:backdrop {{ min-width: 13px; min-height: 13px; padding: 0; margin: 0 4px; "
+               "border: none; border-radius: 99px; box-shadow: none; }\n")
+    else:
+        # GTK 4 stretches the button over the bar, so colour the icon instead.
+        button, dot, shrink = "windowcontrols > button", " > image", "-gtk-icon-size: 9px;"
+        css = (f"{button} {{ min-width: 13px; min-height: 13px; padding: 0; margin: 0 4px; "
+               "background: none; border: none; box-shadow: none; }\n"
+               f"{button} > image {{ min-width: 13px; min-height: 13px; margin: 0; border-radius: 99px; }}\n")
+    colors = {"close": "#ff5f57", "minimize": "#febc2e", "maximize": "#28c840"}
+    css += "".join(f"{button}.{name}{dot} {{ background: {color}; }}\n" for name, color in colors.items())
+    css += "".join(f"{button}.{name}:backdrop{dot} {{ background: {idle}; }}\n" for name in colors)
+    return css + (f"{button} > image {{ color: transparent; padding: 0; {shrink} }}\n"
+                  f"{button}:hover > image {{ color: rgba(0,0,0,0.65); }}\n")
+
+
 def gtk_css(cfg, mode, major):
     c = PALETTE[mode]
     dark = mode == "Dark"
@@ -735,8 +756,10 @@ def gtk_css(cfg, mode, major):
     r, wr = cfg["control_radius"], cfg["window_radius"]
     popup = min(cfg["popup_radius"], 16)
     body = f"""
-window, .background {{ background-color: @glass_window; color: @glass_text; }}
-.view, textview text, iconview, treeview.view {{ background-color: @glass_view; color: @glass_text; }}
+window, .background, .background:backdrop {{ background-color: @glass_window; color: @glass_text; }}
+.view, .view text, textview text, textview border, iconview, treeview.view,
+.view:backdrop, .view text:backdrop, textview text:backdrop, iconview:backdrop, treeview.view:backdrop,
+.view:disabled, textview text:disabled {{ background-color: @glass_view; color: @glass_text; }}
 
 headerbar, .titlebar:not(headerbar) {{
     background: linear-gradient(to bottom, alpha(#fff, {0.05 if dark else 0.55}), alpha(#fff, 0)), @glass_bar;
@@ -749,7 +772,7 @@ headerbar, .titlebar:not(headerbar) {{
 }}
 headerbar:backdrop {{ background: @glass_window; color: @glass_dim; }}
 
-button, spinbutton, combobox button {{
+button, button:backdrop, combobox button {{
     background: rgba({ink},{0.09 if dark else 0.05});
     color: @glass_text;
     border: 1px solid rgba({ink},{0.10 if dark else 0.12});
@@ -760,23 +783,35 @@ button, spinbutton, combobox button {{
     transition: background-color 160ms ease-out;
 }}
 button:hover {{ background: rgba({ink},{0.15 if dark else 0.09}); }}
-button:active, button:checked {{ background: rgba({ink},{0.24 if dark else 0.17}); box-shadow: none; }}
-button:disabled {{ color: @glass_dim; background: rgba({ink},0.03); box-shadow: none; }}
-button.flat, headerbar button.flat, spinbutton button {{ background: none; border-color: transparent; box-shadow: none; }}
+button:active, button:checked, button:checked:backdrop, headerbar button:checked, headerbar button:active,
+headerbar stackswitcher button:checked, headerbar button.toggle:checked,
+headerbar stackswitcher button:checked:backdrop, headerbar button.toggle:checked:backdrop {{
+    background: rgba({ink},{0.24 if dark else 0.17});
+    color: @glass_text;
+    box-shadow: none;
+}}
+button:disabled, button:disabled:checked, button:disabled:active, button:disabled:backdrop, headerbar button:disabled {{
+    background: rgba({ink},0.03);
+    color: alpha(@glass_dim, 0.8);
+    box-shadow: none;
+}}
+button.flat, button.flat:backdrop, headerbar button.flat, spinbutton button, spinbutton button:backdrop,
+spinbutton button:disabled {{ background: none; border-color: transparent; box-shadow: none; }}
 button.flat:hover, spinbutton button:hover {{ background: rgba({ink},0.10); }}
 button.suggested-action {{ background: @glass_accent; color: @glass_on_accent; }}
 button.suggested-action:hover {{ background: shade(@glass_accent, 1.08); }}
 button.destructive-action {{ background: {c["neg"]}; color: {"#ffffff" if contrast(c["neg"], "#ffffff") >= 3 else "#14161f"}; }}
 button.link {{ background: none; border: none; box-shadow: none; }}
 
-entry, spinbutton {{
+entry, entry:backdrop, spinbutton:not(.vertical), spinbutton:not(.vertical):backdrop {{
     background: rgba({ink},{0.07 if dark else 0.04});
     color: @glass_text;
     border: 1px solid rgba({ink},{0.14 if dark else 0.15});
     border-radius: {r}px;
     box-shadow: none;
 }}
-spinbutton > entry, spinbutton > text {{ background: none; border: none; }}
+entry:disabled, entry:disabled:backdrop, spinbutton:not(.vertical):disabled {{ background: rgba({ink},0.02); color: alpha(@glass_dim, 0.8); }}
+spinbutton entry, spinbutton entry:backdrop, spinbutton > text {{ background: none; border: none; }}
 
 menu, .menu, .context-menu, popover.background > contents, popover.background.menu > contents {{
     background-color: {c["tooltip"]};
@@ -791,20 +826,35 @@ tooltip, tooltip.background {{ background-color: {c["tooltip"]}; color: @glass_t
 tooltip * {{ color: @glass_text; }}
 
 *:selected, selection, row:selected, treeview.view:selected {{ background-color: @glass_accent; color: @glass_on_accent; }}
-switch {{ background: rgba({ink},0.18); border: none; border-radius: 99px; box-shadow: none; }}
-switch:checked {{ background: @glass_accent; }}
-switch slider {{ background: #ffffff; border: none; border-radius: 99px; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }}
-check, radio {{ background: rgba({ink},0.08); border: 1px solid rgba({ink},0.28); box-shadow: none; }}
+switch, switch:backdrop {{ background: rgba({ink},0.18); border: none; border-radius: 99px; box-shadow: none; }}
+switch:checked, switch:checked:backdrop {{ background: @glass_accent; }}
+switch:disabled {{ background: rgba({ink},0.10); }}
+switch slider, switch slider:backdrop, switch:disabled slider {{ background: #ffffff; border: none; border-radius: 99px; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }}
+check, radio, check:backdrop, radio:backdrop {{ background: rgba({ink},0.08); border: 1px solid rgba({ink},0.28); box-shadow: none; }}
 check {{ border-radius: 5px; }}
-check:checked, radio:checked, check:indeterminate {{ background: @glass_accent; color: @glass_on_accent; border-color: transparent; }}
-scale trough, progressbar trough, levelbar trough {{ background: rgba({ink},0.14); border: none; border-radius: 99px; }}
-scale highlight, progressbar progress {{ background: @glass_accent; border: none; border-radius: 99px; }}
-scale slider {{ background: #ffffff; border: 1px solid rgba(0,0,0,0.12); border-radius: 99px; box-shadow: 0 1px 3px rgba(0,0,0,0.25); }}
+check:checked, radio:checked, check:indeterminate, radio:indeterminate,
+check:checked:backdrop, radio:checked:backdrop, check:indeterminate:backdrop, radio:indeterminate:backdrop {{ background: @glass_accent; color: @glass_on_accent; border-color: transparent; }}
+scale trough, progressbar trough, levelbar trough, scale trough:backdrop, progressbar trough:backdrop,
+scale trough:disabled, progressbar trough:disabled {{ background: rgba({ink},0.14); border: none; border-radius: 99px; }}
+scale highlight, scale > trough > highlight, progressbar progress, progressbar > trough > progress,
+levelbar block.filled, levelbar trough > block.filled {{ background: @glass_accent; border: none; }}
+scale highlight, scale > trough > highlight, progressbar progress {{ border-radius: 99px; }}
+switch:disabled > slider, scale:disabled slider {{ opacity: 0.5; }}
+scale slider, scale slider:backdrop, scale slider:disabled, scale > trough > slider {{ background: #ffffff; border: 1px solid rgba(0,0,0,0.12); border-radius: 99px; box-shadow: 0 1px 3px rgba(0,0,0,0.25); }}
 scrollbar, scrollbar trough {{ background: transparent; border: none; }}
 scrollbar slider {{ background: rgba({ink},0.32); border-radius: 99px; }}
 scrollbar slider:hover {{ background: rgba({ink},0.5); }}
-notebook > header {{ background: rgba({ink},0.04); border-color: rgba({ink},0.10); }}
-notebook > header tab:checked {{ color: @glass_text; box-shadow: inset 0 -2px @glass_accent; }}
+notebook > header, notebook > header:backdrop {{ background: rgba({ink},0.04); border-color: rgba({ink},0.10); }}
+notebook > stack:backdrop:not(:only-child), notebook > stack, notebook > stack:not(:only-child) {{ background-color: @glass_view; }}
+treeview.view header button, treeview.view header button:backdrop, columnview > header > button {{
+    background: @glass_view;
+    color: @glass_dim;
+    border-color: rgba({ink},0.10);
+    border-radius: 0;
+    box-shadow: none;
+}}
+notebook > header tab, notebook > header tab:backdrop {{ background: none; }}
+notebook > header tab:checked, notebook > header tab:checked:backdrop {{ color: @glass_text; box-shadow: inset 0 -2px @glass_accent; }}
 .sidebar, placessidebar, stacksidebar {{ background-color: {c["window_alt"]}; }}
 frame > border, .frame, separator {{ border-color: rgba({ink},0.12); }}
 """
@@ -820,18 +870,7 @@ menuitem:hover > *, modelbutton:hover > * {{ color: @glass_on_accent; }}
 window.csd {{ border-radius: {wr}px; }}
 window.maximized, window.fullscreen {{ border-radius: 0; }}
 """
-    if cfg["window_style"] in ("lights", "breeze"):
-        body += """
-windowcontrols button, button.titlebutton { min-width: 13px; min-height: 13px; padding: 0; margin: 0 4px; border: none; border-radius: 99px; box-shadow: none; }
-windowcontrols button > image, button.titlebutton > image { -gtk-icon-size: 9px; min-width: 13px; min-height: 13px; padding: 0; background: none; color: transparent; }
-windowcontrols button.close, button.titlebutton.close { background: #ff5f57; }
-windowcontrols button.minimize, button.titlebutton.minimize { background: #febc2e; }
-windowcontrols button.maximize, button.titlebutton.maximize { background: #28c840; }
-windowcontrols button:hover > image, button.titlebutton:hover > image { color: rgba(0,0,0,0.65); }
-windowcontrols button:backdrop, button.titlebutton:backdrop { background: rgba(%s,0.22); }
-""" % ink
-        if major == 3:  # GTK 3 has no such property
-            body = body.replace("-gtk-icon-size: 9px; ", "")
+    body += title_buttons(cfg, major, f"rgba({ink},0.22)")
     return f'@import url("{base}");\n\n{defines}{legacy}{body}'
 
 
@@ -849,7 +888,8 @@ def adwaita_css(cfg):
         return ":root {\n" + "".join(f"    --{k}: {v};\n" for k, v in values.items()) \
             + f"    --window-radius: {cfg['window_radius']}px;\n}}\n"
     light, dark = block("Light"), block("Dark")
-    return f"/* KDE Glass 2026 */\n{light}@media (prefers-color-scheme: dark) {{\n{dark}}}\n"
+    return f"/* KDE Glass 2026 */\n{light}@media (prefers-color-scheme: dark) {{\n{dark}}}\n" \
+        + title_buttons(cfg, 4, "rgba(128,128,136,0.4)")
 
 
 def gtk_theme(cfg, out):
