@@ -206,9 +206,7 @@ elif [ "$mode" = light ]; then package=$LIGHT; else package=$DARK; fi
 live=no
 if in_plasma; then live=yes; fi
 if [ $live = no ]; then
-    warn "Plasma is not running here. Log in to Plasma and run:"
-    warn "  plasma-apply-lookandfeel -a $package --resetLayout"
-    warn "Leave out --resetLayout to keep your panels."
+    warn "Plasma is not running here. Log in to Plasma and run this script again to finish."
     exit 0
 fi
 
@@ -238,8 +236,15 @@ if [ $have_effect = yes ]; then
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect blur || true
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect glass2026 || true
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect glass2026 || true
+else
+    dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glass2026 || true
+    dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur || true
 fi
 plasma-apply-lookandfeel -a "$package" "${layout_args[@]}" >/dev/null
+# Applying a theme by hand turns automatic switching off, so set it afterwards.
+if [ "$mode" = auto ]; then
+    kwriteconfig6 --notify --file kdeglobals --group KDE --key AutomaticLookAndFeel --type bool true
+fi
 [ "$gtk" = no ] || dbus org.kde.GtkConfig /GtkConfig org.kde.GtkConfig.setGtkTheme Glass2026 || true
 [ "$layout" = yes ] || restart_shell true
 
