@@ -334,6 +334,16 @@ else
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur || true
 fi
 
+# A running Plasma sees newly copied widgets only after some seconds.
+if [ "$layout" != no ]; then
+    for _ in {1..24}; do
+        [[ $(gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell \
+            --method org.kde.PlasmaShell.evaluateScript 'print(["dock", "helper", "launcher"].every(
+                name => knownWidgetTypes.indexOf("org.glass2026." + name) >= 0));' 2>/dev/null) == *false* ]] || break
+        sleep 0.5
+    done
+fi
+
 # Applying the global theme reloads a lot, so only do it for new colours and the
 # like. The name of the Plasma style does not count, it can be changed alone.
 look="$mode $package $(sed "s/name=${STYLES[1]}$/name=${STYLES[0]}/" "$share"/plasma/look-and-feel/*/contents/defaults \
