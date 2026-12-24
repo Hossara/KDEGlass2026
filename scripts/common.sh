@@ -22,6 +22,8 @@ OWNED=(
     color-schemes/Glass2026Light.colors
     color-schemes/Glass2026Dark.colors
     themes/Glass2026
+    glass2026/Glass2026LightWindow.colors
+    glass2026/Glass2026DarkWindow.colors
     wallpapers/Glass2026
 )
 

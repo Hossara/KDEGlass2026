@@ -7,6 +7,8 @@
 #include <KConfigGroup>
 #include <KSharedConfig>
 
+#include "sidebar.h"
+
 #include <QPainter>
 #include <QPainterPath>
 #include <QProxyStyle>
@@ -15,6 +17,7 @@
 #include <QStylePlugin>
 
 #include <algorithm>
+#include <memory>
 
 /**
  * KDE's Breeze style with glass buttons and fields.
@@ -33,6 +36,16 @@ public:
         , m_radius(KSharedConfig::openConfig(QStringLiteral("glass2026rc"))->group(QStringLiteral("Controls")).readEntry("Radius", 9.0))
     {
         setObjectName(QStringLiteral("glass2026"));
+    }
+
+    using QProxyStyle::polish;
+
+    void polish(QApplication *app) override
+    {
+        QProxyStyle::polish(app);
+        if (GlassSidebar::isWanted()) {
+            m_sidebar.reset(new GlassSidebar);
+        }
     }
 
     void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
@@ -120,14 +133,6 @@ public:
     }
 
 private:
-    static QColor mix(const QColor &a, const QColor &b, qreal amount)
-    {
-        const auto part = [amount](float from, float to) {
-            return float(from + (to - from) * amount);
-        };
-        return QColor::fromRgbF(part(a.redF(), b.redF()), part(a.greenF(), b.greenF()), part(a.blueF(), b.blueF()), part(a.alphaF(), b.alphaF()));
-    }
-
     static QColor alpha(QColor color, qreal value)
     {
         color.setAlphaF(value);
@@ -173,24 +178,19 @@ private:
         const QPalette &palette = option->palette;
         const QColor accent = palette.color(QPalette::Highlight);
         const QColor ink = palette.color(QPalette::ButtonText);
-        const QColor base = palette.color(QPalette::Button);
-        const bool dark = base.lightnessF() < 0.5;
+        const bool dark = palette.color(QPalette::Window).lightnessF() < 0.5;
 
-        QColor fill = flat ? alpha(ink, 0) : base;
+        // Flat pills, a little darker or lighter than what they are on.
+        QColor fill = flat ? alpha(ink, 0) : alpha(ink, !enabled ? 0.05 : dark ? 0.12 : 0.08);
         if (primary && enabled && !flat) {
-            fill = mix(fill, accent, 0.35);
+            fill = alpha(accent, dark ? 0.55 : 0.35);
         }
         if (down || checked) {
-            fill = flat ? alpha(ink, 0.16) : mix(fill, down ? accent : ink, down ? 0.4 : 0.18);
+            fill = flat ? alpha(ink, 0.16) : primary || down ? alpha(accent, 0.7) : alpha(ink, 0.24);
         } else if (hover) {
-            fill = flat ? alpha(ink, 0.09) : mix(fill, dark ? QColor(Qt::white) : accent, dark ? 0.08 : 0.1);
+            fill = flat ? alpha(ink, 0.09) : alpha(primary ? accent : ink, fill.alphaF() + (primary ? 0.12 : 0.06));
         }
-        QLinearGradient glass(option->rect.topLeft(), option->rect.bottomLeft());
-        glass.setColorAt(0, flat ? fill : mix(fill, alpha(Qt::white, fill.alphaF()), dark ? 0.07 : 0.4));
-        glass.setColorAt(1, fill);
-
-        const QColor outline = focus || (hover && !flat) ? accent : flat ? alpha(ink, 0) : alpha(ink, enabled ? 0.2 : 0.1);
-        drawPanel(painter, option->rect, glass, outline, alpha(Qt::white, flat || !enabled ? 0 : dark ? 0.16 : 0.8));
+        drawPanel(painter, option->rect, fill, focus ? accent : QColor(Qt::transparent), alpha(Qt::white, flat || !enabled || !dark ? 0 : 0.1));
     }
 
     void drawField(QPainter *painter, const QStyleOption *option) const
@@ -203,6 +203,7 @@ private:
     }
 
     const qreal m_radius;
+    std::unique_ptr<GlassSidebar> m_sidebar;
 };
 
 class GlassStylePlugin : public QStylePlugin

@@ -508,7 +508,7 @@ bool GlassEffect::shouldBlur(const EffectWindow *w, int mask, const WindowPaintD
         return false;
     }
 
-    if (w->isDesktop()) {
+    if (w->isDesktop() || m_corners.isClearBar(w)) {
         return false;
     }
 

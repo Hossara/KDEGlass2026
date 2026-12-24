@@ -312,6 +312,18 @@ if [ "$mode" = auto ]; then
     kwriteconfig6 --notify --file kdeglobals --group KDE --key AutomaticLookAndFeel --type bool true
 fi
 [ "$gtk" = no ] || dbus org.kde.GtkConfig /GtkConfig org.kde.GtkConfig.setGtkTheme Glass2026 || true
-[ "$layout" = yes ] || restart_shell true
+
+# Popups of the menu bar float below it. Up to Plasma 6.7 this can only be set
+# in the file, for every menu bar where the user has not chosen anything.
+float_popups() {
+    local id group
+    while read -r id; do
+        group=(--file plasmashellrc --group PlasmaViews --group "Panel $id" --key floatingApplets)
+        [ -n "$(kreadconfig6 "${group[@]}")" ] || kwriteconfig6 "${group[@]}" 1
+    done < <(awk -F'[][]' '/^\[/ { id = /^\[Containments\]\[[0-9]+\]$/ ? $4 : "" }
+        id && /^location=3$/ { print id }' "$CONFIG/plasma-org.kde.plasma.desktop-appletsrc")
+}
+[ "$layout" = no ] || sleep 3 # until the new panels are saved
+restart_shell float_popups
 
 say "Done. Log out and in once so that every app and KWin picks up the new theme."

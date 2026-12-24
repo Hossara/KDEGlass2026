@@ -66,6 +66,8 @@ def source(text):
                 "    m_dispersion = GlassConfig::dispersion() / 100.0;\n"
                 "    m_edgeLight = GlassConfig::edgeLight() / 100.0;\n    m_corners.reconfigure();\n")
 
+    text = swap(text, "    if (w->isDesktop()) {\n        return false;", "    if (w->isDesktop() || m_corners.isClearBar(w)) {\n        return false;")
+
     # Work out the outline once per region change, not once per frame.
     text = swap(text, "        data.frame = frame;\n", """        data.frame = frame;
         data.outline.reset();

@@ -67,6 +67,7 @@ Rectangle {
         height: preview.num("bar_height") * 0.55
         topLeftRadius: preview.radius
         topRightRadius: preview.radius
+        border.width: preview.values.bar_style === "clear" ? 0 : 1
         level: preview.num("bar_opacity") / 100
         Text {
             anchors.verticalCenter: parent.verticalCenter

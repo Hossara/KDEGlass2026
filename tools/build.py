@@ -49,6 +49,7 @@ RANGES = {
     "animation_length": (0, 400),
 }
 CHOICES = {
+    "bar_style": ("clear", "frosted"),
     "window_style": ("lights", "squares", "glyphs", "breeze"),
     "buttons": ("left", "right"),
     "dock_style": ("floating", "attached", "taskbar"),
@@ -56,7 +57,7 @@ CHOICES = {
     "dock_hiding": ("none", "dodge", "auto"),
     "minimize_effect": ("lamp", "squash", "none"),
 }
-SWITCHES = ("dock_magnify", "wobbly_windows", "kde_style", "gtk_theme", "wallpaper")
+SWITCHES = ("dock_magnify", "wobbly_windows", "kde_style", "glass_sidebar", "gtk_theme", "wallpaper")
 COLORS = ("accent_light", "accent_dark")
 
 # Names and hints for the settings app.
@@ -67,6 +68,7 @@ SECTIONS = {
 LABELS = {
     "opacity": ("Glass opacity", "Lower is clearer, higher is easier to read"),
     "bar_opacity": ("Menu bar opacity", "The bar at the top of the screen"),
+    "bar_style": ("Menu bar style", "Clear melts into the wallpaper"),
     "solid_opacity": ("Opacity behind maximised windows", "For panels set to adaptive"),
     "rim": ("Bright rim", "0 turns it off"),
     "shadow_size": ("Shadow size", ""), "shadow_strength": ("Shadow strength", "0 turns shadows off"),
@@ -88,10 +90,12 @@ LABELS = {
     "animation_length": ("Animation length", "0 turns animations off"),
     "minimize_effect": ("Minimise effect", ""), "wobbly_windows": ("Wobbly windows", ""),
     "kde_style": ("Glass buttons and fields in KDE apps", "System Settings, Dolphin and others"),
+    "glass_sidebar": ("Glass sidebar in System Settings", "Needs the glass buttons and fields"),
     "gtk_theme": ("Matching theme for GTK apps", ""),
     "wallpaper": ("Use the Glass 2026 wallpaper", "Off keeps the wallpaper you have"),
 }
 CHOICE_LABELS = {
+    "clear": "Clear", "frosted": "Frosted glass",
     "lights": "Red, yellow and green lights", "squares": "Grey squares", "glyphs": "Plain symbols",
     "breeze": "KDE Breeze", "floating": "Menu bar and floating dock", "attached": "Menu bar and attached dock",
     "taskbar": "One taskbar", "none": "None", "dodge": "When a window needs the space", "auto": "Always",
@@ -356,6 +360,36 @@ def frame(svg, prefix, r, fill, opacity, edge=0.0, rim=0.0, edge_fill="Text", sp
         svg.add(f"{p}{corner}", r, r, shapes)
 
 
+def fading_bar(svg, prefix, r, top, bottom):
+    """Square bar without any edge, whose tint runs from top to bottom."""
+    svg.newline()
+    middle = (top + bottom) / 2
+    for row, start, end in (("top", top, top), ("", top, middle), ("bottom", middle, bottom)):
+        # Gradients cannot follow the colour scheme, one pixel high steps can.
+        steps = [f'<rect y="{y}" width="{r}" height="1" {attrs("Background", start + (end - start) * (y + 0.5) / r)}/>'
+                 for y in range(r)]
+        for column in ("left", "", "right"):
+            svg.add(f"{prefix}-{row}{column}" if row or column else f"{prefix}-center", r, r, steps)
+
+
+def pill(svg, prefix, r, gap, fill, opacity):
+    """Rounded highlight that keeps a small distance from the edges."""
+    svg.newline()
+    size, span = r + gap, 16
+    paint = attrs(fill, opacity)
+    svg.add(f"{prefix}-center", span, span, [f'<rect width="{span}" height="{span}" {paint}/>'])
+    for side in ("top", "bottom", "left", "right"):
+        flat = side in ("top", "bottom")
+        at = gap if side in ("top", "left") else 0
+        svg.add(f"{prefix}-{side}", span if flat else size, size if flat else span, [
+            f'<rect y="{at}" width="{span}" height="{r}" {paint}/>' if flat
+            else f'<rect x="{at}" width="{r}" height="{span}" {paint}/>'])
+    for corner, (right, bottom) in CORNERS.items():
+        svg.add(f"{prefix}-{corner}", size, size, [
+            f'<path transform="translate({0 if right else gap} {0 if bottom else gap})" '
+            f'd="{wedge(right, bottom, r, r)}" {paint}/>'])
+
+
 def shadow(svg, r, size, strength, drop):
     """Drop shadow tiles, cut out under the glass so it never looks dirty."""
     svg.newline()
@@ -425,7 +459,10 @@ def glass_surface(cfg, r, opacity, padding, with_shadow=True, north=None, thick=
             frame(svg, side[:-1], r, "Background", opacity, edge=0.14, rim=min(0.42 * rim, 1))
             frame(svg, side + "mask", r, "#000000", 1)
         # The menu bar is flatter and clearer.
-        frame(svg, "north", base_r, "Background", north, edge=0.10, rim=min(0.22 * rim, 1))
+        if cfg["bar_style"] == "clear":
+            fading_bar(svg, "north", base_r, north, north if north == opacity else 0)
+        else:
+            frame(svg, "north", base_r, "Background", north, edge=0.10, rim=min(0.22 * rim, 1))
         frame(svg, "north-mask", base_r, "#000000", 1)
     frame(svg, "", base_r, "Background", opacity, edge=0.14, rim=min(0.42 * rim, 1))
     frame(svg, "mask", base_r, "#000000", 1)
@@ -512,6 +549,13 @@ def controls(cfg):
         svg.margins(prefix, "margin", 4, 8)
     svg.hint("hint-stretch-borders")
     files["widgets/menubaritem.svg"] = svg
+
+    # Behind the panel item whose popup is open, and the current tab.
+    svg = Svg()
+    for prefix in ("north-", "south-", "west-", "east-", ""):
+        pill(svg, prefix + "active-tab", 9, 2, "Text", 0.20)
+    svg.hint("hint-stretch-borders")
+    files["widgets/tabbar.svg"] = svg
 
     # Popup headers and footers: no second slab of colour, only a hairline.
     svg = Svg()
@@ -652,6 +696,17 @@ def color_scheme(cfg, mode, out):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(parts), encoding="utf-8")
 
+    # For windows that paint their own glass, see native/style/sidebar.cpp.
+    clear = []
+    for part in parts:
+        for section, alpha in (("[Colors:Header", 0), ("[Colors:View]", 0.25)):
+            if part.startswith(section):
+                part = re.sub(r"^(BackgroundNormal=.*)$", rf"\1,{round(alpha * 255)}", part, flags=re.M)
+        clear.append(part)
+    path = out / "glass2026" / f"{name}Window.colors"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(clear), encoding="utf-8")
+
 
 # ------------------------------------------------------------ global theme
 
@@ -693,6 +748,12 @@ function add(panel, type, settings) {
         }
     }
     return widget;
+}
+
+function floatPopups(panel) { // keep popups away from the edges of the screen
+    if ("floatingApplets" in panel) { // Plasma 6.8, install.sh does it before that
+        panel.floatingApplets = true;
+    }
 }
 
 function pinnedApps(screen) { // null: whatever the task manager has by default
@@ -750,6 +811,7 @@ for (let screen = 0; screen < screenCount; ++screen) {
     add(top, "org.kde.plasma.appmenu");
     add(top, "org.kde.plasma.panelspacer");
     addStatus(top);
+    floatPopups(top);
 
     const dock = new Panel;
     dock.screen = screen;
@@ -821,9 +883,9 @@ def runtime_settings(cfg, out):
         rows.extend((file, group, key, str(value).lower() if isinstance(value, bool) else str(value))
                     for key, value in keys.items())
     put("glass2026rc", "Window", ButtonStyle=cfg["window_style"], TitlebarOpacity=cfg["titlebar_opacity"],
-        Radius=cfg["window_radius"], Rim=cfg["rim"], ShadowSize=cfg["shadow_size"],
+        Radius=cfg["window_radius"], Rim=cfg["rim"], ClearBar=cfg["bar_style"] == "clear", ShadowSize=cfg["shadow_size"],
         ShadowStrength=cfg["shadow_strength"])
-    put("glass2026rc", "Controls", Radius=cfg["control_radius"])
+    put("glass2026rc", "Controls", Radius=cfg["control_radius"], Sidebar=cfg["glass_sidebar"])
     put("kwinrc", "Effect-glass2026", BlurStrength=cfg["blur"], NoiseStrength=cfg["grain"],
         Refraction=cfg["refraction"], Bezel=cfg["edge_width"], EdgeLight=cfg["edge_light"],
         Dispersion=cfg["dispersion"], Saturation=cfg["saturation"])
