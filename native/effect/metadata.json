@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Category": "Appearance",
+        "Description": "Blurs and refracts the background behind translucent panels, popups and title bars. Use it instead of Blur.",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Glass 2026"
+    },
+    "X-KDE-ConfigModule": "kwin_glass2026_config"
+}

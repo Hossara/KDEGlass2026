@@ -1,0 +1,5 @@
+find_package(Qt6 REQUIRED COMPONENTS Test)
+add_executable(glassshapetest glassshapetest.cpp)
+target_include_directories(glassshapetest PRIVATE ../effect)
+target_link_libraries(glassshapetest PRIVATE Qt6::Test Qt6::Gui)
+add_test(NAME glassshape COMMAND glassshapetest)

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+    http://www.kde.org/standards/kcfg/1.0/kcfg.xsd" >
+    <kcfgfile arg="true"/>
+    <group name="Effect-glass2026">
+        <!-- 1-4 are the cheapest, 10 and up add another blur pass -->
+        <entry name="BlurStrength" type="Int">
+            <default>6</default>
+            <min>1</min>
+            <max>15</max>
+        </entry>
+        <entry name="Saturation" type="Int">
+            <default>150</default>
+            <min>100</min>
+            <max>300</max>
+        </entry>
+        <entry name="NoiseStrength" type="Int">
+            <default>14</default>
+            <min>0</min>
+            <max>40</max>
+        </entry>
+        <!-- How far the edge bends the background, in pixels -->
+        <entry name="Refraction" type="Int">
+            <default>26</default>
+            <min>0</min>
+            <max>80</max>
+        </entry>
+        <!-- Width of the curved edge, in pixels -->
+        <entry name="Bezel" type="Int">
+            <default>16</default>
+            <min>2</min>
+            <max>40</max>
+        </entry>
+        <!-- Colour fringing, in percent -->
+        <entry name="Dispersion" type="Int">
+            <default>18</default>
+            <min>0</min>
+            <max>60</max>
+        </entry>
+        <!-- Light on the edge, in percent -->
+        <entry name="EdgeLight" type="Int">
+            <default>55</default>
+            <min>0</min>
+            <max>100</max>
+        </entry>
+    </group>
+</kcfg>

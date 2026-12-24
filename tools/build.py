@@ -1,0 +1,894 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Generate the KDE Glass 2026 theme files from glass.conf.
+
+Only the Python standard library is used. The output directory mirrors
+$XDG_DATA_HOME, so installing is a plain copy.
+"""
+import argparse
+import configparser
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VERSION = "1.0.0"
+STYLE = "Glass2026"
+AUTHORS = [{"Name": "KDE Glass 2026 contributors"}]
+
+# Neutral palettes. "bg" tints the glass, so it stays close to the wallpapers.
+PALETTE = {
+    "Light": dict(
+        window="#f3f4fa", window_alt="#e9ebf4", view="#ffffff", view_alt="#f6f7fc",
+        button="#fcfcff", button_alt="#e6e9f4", tooltip="#f9faff",
+        text="#1b1d28", dim="#5c6072", header="#eceef7", header_inactive="#f3f4fa",
+        neg="#c9252d", neu="#9a5b00", pos="#1a7f37", visited="#7a3fc4",
+    ),
+    "Dark": dict(
+        window="#171a26", window_alt="#1e2231", view="#10131c", view_alt="#161a26",
+        button="#252a3b", button_alt="#2e3448", tooltip="#1d2130",
+        text="#f3f4fb", dim="#a3a9bd", header="#1c2030", header_inactive="#171a26",
+        neg="#ff6961", neu="#ffb340", pos="#4cd97b", visited="#c59bff",
+    ),
+}
+
+
+# ---------------------------------------------------------------- settings
+
+RANGES = {
+    "opacity": (5, 100), "bar_opacity": (0, 100), "solid_opacity": (5, 100), "rim": (0, 200),
+    "shadow_size": (0, 64), "shadow_strength": (0, 100),
+    "blur": (1, 15), "grain": (0, 40), "refraction": (0, 80), "edge_width": (2, 40),
+    "edge_light": (0, 100), "dispersion": (0, 60), "saturation": (100, 300),
+    "popup_radius": (2, 40), "dock_radius": (2, 40), "window_radius": (0, 30), "control_radius": (2, 20),
+    "titlebar_opacity": (10, 100), "menu_opacity": (10, 100),
+    "dock_zoom": (100, 200), "dock_height": (36, 128), "bar_height": (22, 64),
+    "animation_length": (0, 400),
+}
+CHOICES = {
+    "window_style": ("lights", "squares", "glyphs", "breeze"),
+    "buttons": ("left", "right"),
+    "dock_style": ("floating", "attached", "taskbar"),
+    "dock_position": ("bottom", "left", "right"),
+    "dock_hiding": ("none", "dodge", "auto"),
+    "minimize_effect": ("lamp", "squash", "none"),
+}
+SWITCHES = ("dock_magnify", "wobbly_windows", "gtk_theme")
+COLORS = ("accent_light", "accent_dark")
+
+
+class SettingsError(Exception):
+    pass
+
+
+def load_settings(path, overrides):
+    cp = configparser.ConfigParser(inline_comment_prefixes=None)
+    with open(path, encoding="utf-8") as fh:
+        cp.read_file(fh)
+    section_of = {key: sec for sec in cp.sections() for key in cp[sec]}
+    for item in overrides:
+        key, sep, value = item.partition("=")
+        key, value = key.strip().lower(), value.strip()
+        if not sep:
+            raise SettingsError(f"--set needs name=value, got '{item}'")
+        if key == "accent":
+            cp["color"]["accent_light"] = cp["color"]["accent_dark"] = value
+        elif key in section_of:
+            cp[section_of[key]][key] = value
+        else:
+            names = ", ".join(sorted([*section_of, "accent"]))
+            raise SettingsError(f"unknown setting '{key}'. Known settings: {names}")
+
+    out = {}
+    for key, raw in ((k, v) for sec in cp.sections() for k, v in cp[sec].items()):
+        if key in RANGES:
+            low, high = RANGES[key]
+            try:
+                value = int(raw)
+            except ValueError:
+                raise SettingsError(f"{key} must be a whole number, got '{raw}'") from None
+            if not low <= value <= high:
+                raise SettingsError(f"{key} must be between {low} and {high}, got {value}")
+        elif key in CHOICES:
+            value = raw.lower()
+            if value not in CHOICES[key]:
+                raise SettingsError(f"{key} must be one of {', '.join(CHOICES[key])}, got '{raw}'")
+        elif key in SWITCHES:
+            value = configparser.ConfigParser.BOOLEAN_STATES.get(raw.lower())
+            if value is None:
+                raise SettingsError(f"{key} must be yes or no, got '{raw}'")
+        elif key in COLORS:
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}", raw):
+                raise SettingsError(f"{key} must look like #0071e3, got '{raw}'")
+            value = raw.lower()
+        else:
+            raise SettingsError(f"unknown setting '{key}'")
+        out[key] = value
+    missing = {*RANGES, *CHOICES, *SWITCHES, *COLORS} - out.keys()
+    if missing:
+        raise SettingsError(f"missing from {path}: {', '.join(sorted(missing))}")
+    return out
+
+
+# --------------------------------------------------------------------- svg
+
+def n(value):
+    return f"{value:.3f}".rstrip("0").rstrip(".")
+
+
+def attrs(fill, opacity):
+    """Fill attributes. A name such as "Text" follows the colour scheme."""
+    if fill.startswith("#") or fill.startswith("url("):
+        head = f'fill="{fill}"'
+    else:
+        head = f'class="ColorScheme-{fill}" fill="currentColor"'
+    return head + (f' fill-opacity="{n(opacity)}"' if opacity < 1 else "")
+
+
+class Svg:
+    """Small SVG writer that lays named elements out left to right."""
+
+    CSS = ("<style id=\"current-color-scheme\" type=\"text/css\">"
+           ".ColorScheme-Text{color:#1b1d28}.ColorScheme-Background{color:#f3f4fa}"
+           ".ColorScheme-Highlight{color:#0071e3}.ColorScheme-ViewBackground{color:#fff}"
+           ".ColorScheme-ButtonBackground{color:#fcfcff}.ColorScheme-NeutralText{color:#9a5b00}"
+           "</style>")
+
+    def __init__(self):
+        self.defs, self.body = [], []
+        self.x = self.width = self.height = 0
+        self.row = 0
+        self.gradients = 0
+
+    def gradient(self, kind, geometry, stops):
+        self.gradients += 1
+        name = f"g{self.gradients}"
+        inner = "".join(
+            f'<stop offset="{n(o)}" stop-color="{c}" stop-opacity="{n(a)}"/>' for o, c, a in stops)
+        self.defs.append(
+            f'<{kind}Gradient id="{name}" gradientUnits="userSpaceOnUse" {geometry}>{inner}</{kind}Gradient>')
+        return f"url(#{name})"
+
+    def add(self, name, w, h, shapes):
+        """Add an element of exactly w x h; shapes are drawn relative to it."""
+        # The transparent rect pins the bounding box KSvg uses for sizing.
+        self.body.append(
+            f'<g id="{name}" transform="translate({n(self.x)} {n(self.row)})">'
+            f'<rect width="{n(w)}" height="{n(h)}" fill="#000" fill-opacity="0"/>{"".join(shapes)}</g>')
+        self.x += w + 2
+        self.width = max(self.width, self.x)
+        self.height = max(self.height, self.row + h)
+
+    def hint(self, name, w=1, h=1):
+        self.body.append(
+            f'<rect id="{name}" x="{n(self.x)}" y="{n(self.row)}" width="{n(w)}" height="{n(h)}" '
+            'fill="#000" fill-opacity="0"/>')
+        self.x += w + 2
+        self.width = max(self.width, self.x)
+        self.height = max(self.height, self.row + h)
+
+    def newline(self):
+        self.x, self.row = 0, self.height + 4
+
+    def margins(self, prefix, kind, top, right=None, bottom=None, left=None):
+        right = top if right is None else right
+        bottom = top if bottom is None else bottom
+        left = right if left is None else left
+        for side, value in (("top", top), ("bottom", bottom)):
+            self.hint(f"{prefix}hint-{side}-{kind}", 1, value)
+        for side, value in (("left", left), ("right", right)):
+            self.hint(f"{prefix}hint-{side}-{kind}", value, 1)
+
+    def __str__(self):
+        w, h = n(max(self.width, 1)), n(max(self.height, 1))
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
+                f'<defs>{self.CSS}{"".join(self.defs)}</defs>{"".join(self.body)}</svg>\n')
+
+
+CORNERS = {  # corner -> (sign x, sign y); the arc centre is the inner corner
+    "topleft": (0, 0), "topright": (1, 0), "bottomleft": (0, 1), "bottomright": (1, 1)}
+
+
+def wedge(right, bottom, r, outer):
+    """Quarter disc of radius `outer` inside an r x r corner tile."""
+    cx, cy = (0 if right else r), (0 if bottom else r)
+    sx, sy = (1 if right else -1), (1 if bottom else -1)
+    sweep = 1 if right == bottom else 0
+    return (f"M{n(cx)} {n(cy)}L{n(cx + sx * outer)} {n(cy)}"
+            f"A{n(outer)} {n(outer)} 0 0 {sweep} {n(cx)} {n(cy + sy * outer)}Z")
+
+
+def ring(right, bottom, r, outer, inner):
+    """Quarter ring between two radii inside an r x r corner tile."""
+    cx, cy = (0 if right else r), (0 if bottom else r)
+    sx, sy = (1 if right else -1), (1 if bottom else -1)
+    sweep = 1 if right == bottom else 0
+    return (f"M{n(cx + sx * outer)} {n(cy)}"
+            f"A{n(outer)} {n(outer)} 0 0 {sweep} {n(cx)} {n(cy + sy * outer)}"
+            f"L{n(cx)} {n(cy + sy * inner)}"
+            f"A{n(inner)} {n(inner)} 0 0 {1 - sweep} {n(cx + sx * inner)} {n(cy)}Z")
+
+
+def frame(svg, prefix, r, fill, opacity, edge=0.0, rim=0.0, edge_fill="Text", span=24):
+    """Nine-slice rounded frame.
+
+    edge: opacity of the 1px outer hairline, drawn in the text colour so it is
+          dark on light glass and light on dark glass.
+    rim:  strength of the white specular line just inside it: brightest on top,
+          faint on the sides, with a soft echo at the bottom.
+    """
+    svg.newline()
+    p = f"{prefix}-" if prefix else ""
+    base = attrs(fill, opacity)
+    line = attrs(edge_fill, edge)
+    bright = {"top": rim, "side": rim * 0.35, "bottom": rim * 0.5}
+
+    svg.add(f"{p}center", span, span, [f'<rect width="{span}" height="{span}" {base}/>'])
+    for side in ("top", "bottom", "left", "right"):
+        flat = side in ("top", "bottom")
+        w, h = (span, r) if flat else (r, span)
+        shapes = [f'<rect width="{n(w)}" height="{n(h)}" {base}/>']
+
+        def strip(offset):
+            pos = offset if side in ("top", "left") else r - 1 - offset
+            return (f'<rect y="{n(pos)}" width="{n(w)}" height="1" ' if flat
+                    else f'<rect x="{n(pos)}" width="1" height="{n(h)}" ')
+        if edge:
+            shapes.append(strip(0) + line + "/>")
+        if rim:
+            level = bright[side if flat else "side"]
+            shapes.append(strip(1 if edge else 0) + attrs("#ffffff", level) + "/>")
+        svg.add(f"{p}{side}", w, h, shapes)
+    for corner, (right, bottom) in CORNERS.items():
+        shapes = [f'<path d="{wedge(right, bottom, r, r)}" {base}/>']
+        if edge:
+            shapes.append(f'<path d="{ring(right, bottom, r, r, r - 1)}" {line}/>')
+        if rim:
+            outer = r - (1 if edge else 0)
+            # Fade from the horizontal edge's brightness to the side's.
+            cx, cy = (0 if right else r), (0 if bottom else r)
+            end = "bottom" if bottom else "top"
+            y_edge = r if bottom else 0
+            paint = svg.gradient("linear", f'x1="{n(cx)}" y1="{n(y_edge)}" x2="{n(cx)}" y2="{n(cy)}"',
+                                 [(0, "#ffffff", min(bright[end], 1)), (1, "#ffffff", min(bright["side"], 1))])
+            shapes.append(f'<path d="{ring(right, bottom, r, outer, outer - 1)}" {attrs(paint, 1)}/>')
+        svg.add(f"{p}{corner}", r, r, shapes)
+
+
+def shadow(svg, r, size, strength, drop):
+    """Drop shadow tiles, cut out under the glass so it never looks dirty."""
+    svg.newline()
+    if size <= 0 or strength <= 0:
+        for name in ("center", "top", "bottom", "left", "right", *CORNERS):
+            svg.add(f"shadow-{name}", 1, 1, [])
+        svg.margins("shadow-", "margin", 0.001)
+        return
+    drop = min(drop, size - 1)
+    full = r + size
+
+    def level(distance):  # distance outside the shadow's own edge
+        t = max(0.0, min(1.0, distance / size))
+        return strength * (1 - t) ** 2.4
+    steps = [i / 10 for i in range(11)]
+    radial = [(0, "#000000", strength), (r / full, "#000000", strength)]
+    radial += [((r + size * t) / full, "#000000", level(size * t)) for t in steps[1:]]
+    linear = [(t, "#000000", level(size * (1 - t))) for t in steps]
+    span = 16
+    top, bottom = size - drop, size + drop
+
+    svg.add("shadow-center", span, span, [])
+    paint = svg.gradient("linear", f'x1="0" y1="0" x2="0" y2="{size}"', linear)
+    svg.add("shadow-top", span, top, [f'<rect width="{span}" height="{top}" {attrs(paint, 1)}/>'])
+    paint = svg.gradient("linear", f'x1="0" y1="{bottom}" x2="0" y2="{drop}"', linear)
+    svg.add("shadow-bottom", span, bottom, [
+        f'<rect width="{span}" height="{drop}" {attrs("#000000", strength)}/>'
+        f'<rect y="{drop}" width="{span}" height="{size}" {attrs(paint, 1)}/>'])
+    paint = svg.gradient("linear", f'x1="0" y1="0" x2="{size}" y2="0"', linear)
+    svg.add("shadow-left", size, span, [f'<rect width="{size}" height="{span}" {attrs(paint, 1)}/>'])
+    paint = svg.gradient("linear", f'x1="{size}" y1="0" x2="0" y2="0"', linear)
+    svg.add("shadow-right", size, span, [f'<rect width="{size}" height="{span}" {attrs(paint, 1)}/>'])
+
+    for corner, (right, low) in CORNERS.items():
+        cx, cy = (0 if right else full), (0 if low else full)
+        paint = svg.gradient("radial", f'cx="{cx}" cy="{cy}" r="{full}"', radial)
+        # Outline of the glass itself inside this tile, shifted up by `drop`.
+        gx = r if right else size           # glass side edge
+        gy = r - drop if low else size - drop  # glass top or bottom edge
+        ay = gy - r if low else gy + r      # arc centre
+        x_in = 0 if right else full
+        y_in = 0 if low else full
+        sweep = 1 if right == low else 0
+        if low and ay < 0:
+            # The arc starts above the tile; begin where it crosses the edge.
+            dx = (r * r - ay * ay) ** 0.5
+            sx = cx + dx if right else cx - dx
+            cut = f"M{x_in} 0L{n(sx)} 0A{r} {r} 0 0 {sweep} {cx} {n(gy)}Z" if gy > 0 else ""
+        else:
+            cut = f"M{x_in} {y_in}L{gx} {y_in}L{gx} {n(ay)}A{r} {r} 0 0 {sweep} {cx} {n(gy)}Z"
+        svg.add(f"shadow-{corner}", full, full, [
+            f'<path fill-rule="evenodd" d="M0 0H{full}V{full}H0Z{cut}" {attrs(paint, 1)}/>'])
+    svg.margins("shadow-", "margin", top, size, bottom, size)
+
+
+# ------------------------------------------------------------ plasma style
+
+def glass_surface(cfg, r, opacity, padding, with_shadow=True, north=None, thick=None):
+    rim = cfg["rim"] / 100
+    svg = Svg()
+    frame(svg, "", r, "Background", opacity, edge=0.14, rim=min(0.42 * rim, 1))
+    frame(svg, "mask", r, "#000000", 1)
+    if north is not None:  # menu bar: flatter and clearer
+        frame(svg, "north", r, "Background", north, edge=0.10, rim=min(0.22 * rim, 1))
+        frame(svg, "north-mask", r, "#000000", 1)
+    svg.newline()
+    svg.margins("", "margin", padding)
+    if north is not None:
+        svg.margins("north-", "margin", 2, 6)
+    if thick is not None:
+        svg.add("thick-center", 4, 4, [])
+        svg.margins("thick-", "margin", thick)
+    svg.hint("hint-stretch-borders")
+    if with_shadow:
+        size = cfg["shadow_size"]
+        shadow(svg, r, size, cfg["shadow_strength"] / 100, round(size / 4))
+    return svg
+
+
+def controls(cfg):
+    r = cfg["control_radius"]
+    rim = cfg["rim"] / 100
+    files = {}
+
+    svg = Svg()
+    pad = 6
+    frame(svg, "normal", r, "Text", 0.09, edge=0.07, rim=0.12 * rim)
+    frame(svg, "hover", r, "Text", 0.08, edge=0.08)
+    frame(svg, "pressed", r, "Highlight", 0.55, edge=0.10)
+    frame(svg, "focus", r, "Highlight", 0.0001, edge=0.9, edge_fill="Highlight")
+    frame(svg, "toolbutton-hover", r, "Text", 0.11)
+    frame(svg, "toolbutton-pressed", r, "Text", 0.19)
+    frame(svg, "toolbutton-focus", r, "Highlight", 0.0001, edge=0.9, edge_fill="Highlight")
+    frame(svg, "mask-normal", r, "#000000", 1)
+    frame(svg, "shadow", r, "#000000", 0.0001)
+    svg.newline()
+    for prefix in ("normal", "hover", "pressed", "focus", "toolbutton-hover", "toolbutton-pressed",
+                   "toolbutton-focus"):
+        svg.margins(prefix + "-", "margin", pad)
+    svg.margins("shadow-", "margin", 0.001)
+    svg.hint("hint-stretch-borders")
+    files["widgets/button.svg"] = svg
+
+    svg = Svg()
+    frame(svg, "base", r, "Text", 0.07, edge=0.12)
+    frame(svg, "hover", r, "Text", 0.0001, edge=0.22)
+    frame(svg, "focus", r, "Highlight", 0.0001, edge=0.95, edge_fill="Highlight")
+    frame(svg, "focusframe", r, "Highlight", 0.0001, edge=0.95, edge_fill="Highlight")
+    svg.newline()
+    svg.margins("base-", "margin", 6)
+    for prefix in ("hover-", "focus-"):
+        svg.margins(prefix, "margin", 0.001)
+    svg.margins("focusframe-", "margin", 2)
+    svg.hint("hint-focus-over-base")
+    svg.hint("hint-stretch-borders")
+    files["widgets/lineedit.svg"] = svg
+
+    svg = Svg()
+    frame(svg, "normal", r, "Text", 0.0001)
+    frame(svg, "hover", r, "Text", 0.10)
+    frame(svg, "selected", r, "Highlight", 0.32, edge=0.10)
+    frame(svg, "selected+hover", r, "Highlight", 0.42, edge=0.12)
+    svg.hint("hint-stretch-borders")
+    files["widgets/viewitem.svg"] = svg
+
+    svg = Svg()
+    frame(svg, "normal", r, "Text", 0.0001)
+    frame(svg, "hover", r, "Text", 0.10)
+    frame(svg, "pressed", r, "Highlight", 0.38)
+    frame(svg, "section", r, "Text", 0.06)
+    svg.newline()
+    svg.add("separator", 24, 1, [f'<rect width="24" height="1" {attrs("Text", 0.12)}/>'])
+    for prefix in ("normal-", "pressed-", "section-"):
+        svg.margins(prefix, "margin", 6)
+    svg.hint("hint-stretch-borders")
+    files["widgets/listitem.svg"] = svg
+
+    svg = Svg()
+    frame(svg, "normal", 6, "Text", 0.0001)
+    frame(svg, "hover", 6, "Text", 0.13)
+    frame(svg, "pressed", 6, "Text", 0.20)
+    svg.newline()
+    for prefix in ("normal-", "hover-", "pressed-"):
+        svg.margins(prefix, "margin", 4, 8)
+    svg.hint("hint-stretch-borders")
+    files["widgets/menubaritem.svg"] = svg
+
+    # Popup headers and footers: no second slab of colour, only a hairline.
+    svg = Svg()
+    span = 8
+    for part, flip in (("header", False), ("footer", True)):
+        svg.newline()
+        for name in ("topleft", "top", "topright", "left", "center", "right",
+                     "bottomleft", "bottom", "bottomright"):
+            ruled = name.startswith("top") if flip else name.startswith("bottom")
+            y = 0 if flip else span - 1
+            svg.add(f"{part}-{name}", span, span,
+                    [f'<rect y="{y}" width="{span}" height="1" {attrs("Text", 0.10)}/>'] if ruled else [])
+    svg.margins("", "margin", 4)
+    svg.hint("hint-stretch-borders")
+    files["widgets/plasmoidheading.svg"] = svg
+    return files
+
+
+def tasks(cfg):
+    r = min(cfg["dock_radius"] - 4, 14) if cfg["dock_radius"] > 6 else 2
+    rim = cfg["rim"] / 100
+    svg = Svg()
+    for prefix in ("", "north-", "west-", "east-"):
+        frame(svg, prefix + "normal", r, "Text", 0.09)
+        frame(svg, prefix + "minimized", r, "Text", 0.04)
+        frame(svg, prefix + "hover", r, "Text", 0.16, rim=0.10 * rim)
+        frame(svg, prefix + "focus", r, "Text", 0.20, edge=0.06, rim=0.20 * rim)
+        frame(svg, prefix + "attention", r, "NeutralText", 0.45, edge=0.10)
+        frame(svg, prefix + "progress", r, "Highlight", 0.40)
+    svg.newline()
+    svg.margins("normal-", "margin", 4)
+    svg.hint("hint-stretch-borders")
+    return svg
+
+
+def plasma_style(cfg, out):
+    base = out / "plasma/desktoptheme" / STYLE
+    pop, dock = cfg["popup_radius"], cfg["dock_radius"]
+    tip = min(pop, 11)
+    normal, solid = cfg["opacity"] / 100, max(cfg["opacity"], cfg["solid_opacity"]) / 100
+    bar = cfg["bar_opacity"] / 100
+    files = {}
+    # Plasma picks a folder: none = normal, translucent = panel set to
+    # translucent, solid = adaptive panel under a window, opaque = no blur.
+    for folder, level, north in (("", normal, bar), ("translucent/", normal, bar),
+                                 ("solid/", solid, solid), ("opaque/", 1, 1)):
+        # The lower layer of a popup needs to stay readable over busy windows.
+        files[folder + "dialogs/background.svg"] = glass_surface(cfg, pop, min(level * 1.12, 1), 6)
+        files[folder + "widgets/panel-background.svg"] = glass_surface(cfg, dock, level, 5, north=north, thick=9)
+        files[folder + "widgets/tooltip.svg"] = glass_surface(cfg, tip, min(level * 1.25, 1), 6)
+        if folder != "opaque/":
+            # Desktop widgets share the wallpaper's surface, so KWin cannot blur
+            # behind them. They are a little more solid to stay readable.
+            files[folder + "widgets/background.svg"] = glass_surface(
+                cfg, pop, min(level * 1.05, 1), 14, with_shadow=False)
+    files.update(controls(cfg))
+    files["widgets/tasks.svg"] = tasks(cfg)
+    for name, svg in files.items():
+        path = base / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(str(svg), encoding="utf-8")
+    write_json(base / "metadata.json", {
+        "KPlugin": {"Id": STYLE, "Name": "Glass 2026", "Version": VERSION, "License": "GPL-2.0-or-later",
+                    "Description": "Clear glass panels and popups that follow the colour scheme",
+                    "Authors": AUTHORS, "Category": ""},
+        "X-Plasma-API": "5.0"})
+    # The blur effect already raises saturation, so the separate contrast pass
+    # would only cost GPU time.
+    (base / "plasmarc").write_text(
+        "[AdaptiveTransparency]\nenabled=true\n\n[BlurBehindEffect]\nenabled=true\n\n"
+        "[ContrastEffect]\nenabled=false\n", encoding="utf-8")
+
+
+# ----------------------------------------------------------- colour scheme
+
+def rgb(value):
+    return ",".join(str(int(value[i:i + 2], 16)) for i in (1, 3, 5))
+
+
+def mix(a, b, t):
+    pair = [(int(a[i:i + 2], 16), int(b[i:i + 2], 16)) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in pair)
+
+
+def luminance(value):
+    parts = [int(value[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    parts = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+    return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+
+def contrast(a, b):
+    hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def color_scheme(cfg, mode, out):
+    c = PALETTE[mode]
+    accent = cfg["accent_" + mode.lower()]
+    # Text on the accent: white unless near-black is clearly easier to read.
+    on_accent = "#ffffff" if contrast(accent, "#ffffff") >= 3 else "#14161f"
+    # Links and active text use the accent, nudged until readable on windows.
+    link, step = accent, 0
+    while contrast(link, c["window"]) < 4.5 and step < 20:
+        step += 1
+        link = mix(accent, c["text"], step / 20)
+
+    def group(name, bg, alt, fg=None, active=None, dim=None, link_color=None):
+        return "\n".join([
+            f"[Colors:{name}]", f"BackgroundAlternate={rgb(alt)}", f"BackgroundNormal={rgb(bg)}",
+            f"DecorationFocus={rgb(accent)}", f"DecorationHover={rgb(accent)}",
+            f"ForegroundActive={rgb(active or link)}", f"ForegroundInactive={rgb(dim or c['dim'])}",
+            f"ForegroundLink={rgb(link_color or link)}", f"ForegroundNegative={rgb(c['neg'])}",
+            f"ForegroundNeutral={rgb(c['neu'])}", f"ForegroundNormal={rgb(fg or c['text'])}",
+            f"ForegroundPositive={rgb(c['pos'])}", f"ForegroundVisited={rgb(c['visited'])}", ""])
+    name = f"{STYLE}{mode}"
+    parts = [
+        "[ColorEffects:Disabled]\nColor=112,116,132\nColorAmount=0\nColorEffect=0\nContrastAmount=0.65\n"
+        "ContrastEffect=1\nIntensityAmount=0.1\nIntensityEffect=" + ("0" if mode == "Light" else "2") + "\n",
+        "[ColorEffects:Inactive]\nChangeSelectionColor=true\nColor=112,111,110\nColorAmount=0.025\n"
+        "ColorEffect=2\nContrastAmount=0.1\nContrastEffect=2\nEnable=false\nIntensityAmount=0\n"
+        "IntensityEffect=0\n",
+        group("Button", c["button"], c["button_alt"]),
+        group("Complementary", c["window"], c["window_alt"]),
+        group("Header", c["header"], c["window_alt"]),
+        group("Header][Inactive", c["header_inactive"], c["window_alt"]),
+        group("Selection", accent, mix(accent, c["window"], 0.35), fg=on_accent, active=on_accent,
+              dim=mix(on_accent, accent, 0.25), link_color=on_accent),
+        group("Tooltip", c["tooltip"], c["window_alt"]),
+        group("View", c["view"], c["view_alt"]),
+        group("Window", c["window"], c["window_alt"]),
+        f"[General]\nColorScheme={name}\nName=Glass 2026 {mode}\nshadeSortColumn=true\n",
+        "[KDE]\ncontrast=3\n",
+        f"[WM]\nactiveBackground={rgb(c['header'])}\nactiveBlend={rgb(c['text'])}\n"
+        f"activeForeground={rgb(c['text'])}\ninactiveBackground={rgb(c['header_inactive'])}\n"
+        f"inactiveBlend={rgb(c['dim'])}\ninactiveForeground={rgb(c['dim'])}\n",
+    ]
+    path = out / "color-schemes" / f"{name}.colors"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(parts), encoding="utf-8")
+
+
+# ------------------------------------------------------------ global theme
+
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def decoration_keys(cfg):
+    if cfg["window_style"] == "breeze":
+        keys = {"library": "org.kde.breeze", "theme": "Breeze"}
+    else:
+        keys = {"library": "org.glass2026.decoration", "theme": "Glass 2026"}
+    keys["ButtonsOnLeft"], keys["ButtonsOnRight"] = ("XIA", "H") if cfg["buttons"] == "left" else ("M", "HIAX")
+    return keys
+
+
+DOCK_APPS = ("preferred://filemanager,preferred://browser,applications:org.kde.konsole.desktop,"
+             "applications:org.kde.kate.desktop,applications:systemsettings.desktop")
+
+LAYOUT_JS = """// Generated by tools/build.py from glass.conf.
+const opt = %(options)s;
+
+function add(panel, type, settings) {
+    if (knownWidgetTypes.indexOf(type) < 0) {
+        return null; // not packaged on this system
+    }
+    const widget = panel.addWidget(type);
+    if (widget && settings) {
+        for (const group in settings) {
+            widget.currentConfigGroup = [group];
+            for (const key in settings[group]) {
+                widget.writeConfig(key, settings[group][key]);
+            }
+        }
+    }
+    return widget;
+}
+
+function addDock(panel) {
+    const magnify = opt.magnify && knownWidgetTypes.indexOf("org.glass2026.dock") >= 0;
+    add(panel, magnify ? "org.glass2026.dock" : "org.kde.plasma.icontasks",
+        {General: magnify ? {launchers: opt.apps, zoom: opt.zoom} : {launchers: opt.apps, iconSpacing: 1, fill: false}});
+}
+
+function addStatus(panel) {
+    add(panel, "org.kde.plasma.systemtray");
+    add(panel, "org.kde.plasma.digitalclock", {Appearance: {showDate: true, dateDisplayFormat: "BesideTime"}});
+}
+
+const menu = {General: {icon: "start-here-kde-symbolic"}};
+
+for (let screen = 0; screen < screenCount; ++screen) {
+    if (opt.style === "taskbar") {
+        const bar = new Panel;
+        bar.screen = screen;
+        bar.location = "bottom";
+        bar.height = opt.dockHeight;
+        bar.floating = true;
+        bar.opacity = "translucent";
+        bar.hiding = opt.hiding;
+        add(bar, "org.kde.plasma.kickoff", menu);
+        add(bar, "org.kde.plasma.panelspacer");
+        addDock(bar);
+        add(bar, "org.kde.plasma.panelspacer");
+        addStatus(bar);
+        continue;
+    }
+
+    const top = new Panel;
+    top.screen = screen;
+    top.location = "top";
+    top.height = opt.barHeight;
+    top.floating = false;
+    top.opacity = "translucent";
+    add(top, "org.kde.plasma.kickoff", menu);
+    add(top, "org.kde.plasma.appmenu");
+    add(top, "org.kde.plasma.panelspacer");
+    addStatus(top);
+
+    const dock = new Panel;
+    dock.screen = screen;
+    dock.location = opt.position;
+    dock.height = opt.dockHeight;
+    dock.alignment = "center";
+    dock.lengthMode = "fit";
+    dock.floating = opt.style === "floating";
+    dock.opacity = "translucent";
+    dock.hiding = opt.hiding;
+    add(dock, "org.kde.plasma.kickerdash");
+    addDock(dock);
+    add(dock, "org.kde.plasma.trash");
+}
+
+for (const desktop of desktops()) {
+    desktop.wallpaperPlugin = "org.kde.image";
+    desktop.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+    desktop.writeConfig("Image", opt.wallpaper);
+}
+"""
+
+
+def global_theme(cfg, out):
+    hiding = {"none": "none", "dodge": "dodgewindows", "auto": "autohide"}[cfg["dock_hiding"]]
+    options = {"style": cfg["dock_style"], "position": cfg["dock_position"], "hiding": hiding,
+               "magnify": cfg["dock_magnify"], "zoom": cfg["dock_zoom"], "apps": DOCK_APPS,
+               "dockHeight": cfg["dock_height"], "barHeight": cfg["bar_height"], "wallpaper": STYLE}
+    for mode in PALETTE:
+        ident = f"org.glass2026.{mode.lower()}.desktop"
+        base = out / "plasma/look-and-feel" / ident
+        (base / "contents/layouts").mkdir(parents=True, exist_ok=True)
+        write_json(base / "metadata.json", {
+            "KPackageStructure": "Plasma/LookAndFeel",
+            "KPlugin": {"Id": ident, "Name": f"Glass 2026 {mode}", "Version": VERSION, "Category": "",
+                        "Description": f"Liquid glass desktop, {mode.lower()} variant",
+                        "License": "GPL-2.0-or-later", "Authors": AUTHORS},
+            "X-KDE-ParentApp": "", "X-Plasma-APIVersion": "2"})
+        deco = decoration_keys(cfg)
+        groups = {
+            "[kdeglobals][KDE]": {"widgetStyle": "Breeze"},
+            "[kdeglobals][General]": {"ColorScheme": f"{STYLE}{mode}"},
+            "[kdeglobals][Icons]": {"Theme": "breeze" if mode == "Light" else "breeze-dark"},
+            "[plasmarc][Theme]": {"name": STYLE},
+            "[Wallpaper]": {"Image": STYLE},
+            "[kcminputrc][Mouse]": {"cursorTheme": "breeze_cursors" if mode == "Dark" else "Breeze_Light"},
+            "[kwinrc][org.kde.kdecoration2]": deco,
+        }
+        (base / "contents/defaults").write_text("\n".join(
+            name + "\n" + "".join(f"{k}={v}\n" for k, v in keys.items()) for name, keys in groups.items()),
+            encoding="utf-8")
+        (base / "contents/layouts/org.kde.plasma.desktop-layout.js").write_text(
+            LAYOUT_JS % {"options": json.dumps(options, indent=4)}, encoding="utf-8")
+
+
+def runtime_settings(cfg, out):
+    """Settings install.sh writes, one per line: file, group, key, value."""
+    rows = []
+
+    def put(file, group, **keys):
+        rows.extend((file, group, key, str(value).lower() if isinstance(value, bool) else str(value))
+                    for key, value in keys.items())
+    put("glass2026rc", "Window", ButtonStyle=cfg["window_style"], TitlebarOpacity=cfg["titlebar_opacity"],
+        Radius=cfg["window_radius"], Rim=cfg["rim"], ShadowSize=cfg["shadow_size"],
+        ShadowStrength=cfg["shadow_strength"])
+    put("kwinrc", "Effect-glass2026", BlurStrength=cfg["blur"], NoiseStrength=cfg["grain"],
+        Refraction=cfg["refraction"], Bezel=cfg["edge_width"], EdgeLight=cfg["edge_light"],
+        Dispersion=cfg["dispersion"], Saturation=cfg["saturation"])
+    # Used when the compiled effect is not available.
+    put("kwinrc", "Effect-blur", BlurStrength=cfg["blur"], NoiseStrength=min(cfg["grain"], 14),
+        Saturation=cfg["saturation"])
+    put("kwinrc", "org.kde.kdecoration2", BorderSizeAuto=False, BorderSize="None", **decoration_keys(cfg))
+    put("kwinrc", "Plugins", magiclampEnabled=cfg["minimize_effect"] == "lamp",
+        squashEnabled=cfg["minimize_effect"] == "squash", wobblywindowsEnabled=cfg["wobbly_windows"])
+    put("kdeglobals", "KDE", AnimationDurationFactor=n(cfg["animation_length"] / 100))
+    put("breezerc", "Style", MenuOpacity=cfg["menu_opacity"])
+    (out / "settings.tsv").write_text("".join("\t".join(row) + "\n" for row in rows), encoding="utf-8")
+
+
+# -------------------------------------------------------------- GTK themes
+
+def gtk_css(cfg, mode, major):
+    c = PALETTE[mode]
+    dark = mode == "Dark"
+    accent = cfg["accent_" + mode.lower()]
+    ink = "255,255,255" if dark else "20,24,40"
+    on_accent = "#ffffff" if contrast(accent, "#ffffff") >= 3 else "#14161f"
+    if major == 3:
+        base = "resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained" + ("-dark" if dark else "") + ".css"
+    else:
+        base = "resource:///org/gtk/libgtk/theme/Default/Default-" + mode.lower() + ".css"
+    names = {"window": c["window"], "view": c["view"], "text": c["text"], "dim": c["dim"], "bar": c["header"],
+             "button": c["button"], "accent": accent, "on_accent": on_accent}
+    defines = "".join(f"@define-color glass_{k} {v};\n" for k, v in names.items())
+    legacy = "".join(f"@define-color {k} @glass_{v};\n" for k, v in {
+        "theme_bg_color": "window", "theme_base_color": "view", "theme_fg_color": "text", "theme_text_color": "text",
+        "theme_selected_bg_color": "accent", "theme_selected_fg_color": "on_accent",
+        "insensitive_fg_color": "dim"}.items())
+    r, wr = cfg["control_radius"], cfg["window_radius"]
+    popup = min(cfg["popup_radius"], 16)
+    body = f"""
+window, .background {{ background-color: @glass_window; color: @glass_text; }}
+.view, textview text, iconview, treeview.view {{ background-color: @glass_view; color: @glass_text; }}
+
+headerbar, .titlebar:not(headerbar) {{
+    background: linear-gradient(to bottom, alpha(#fff, {0.05 if dark else 0.55}), alpha(#fff, 0)), @glass_bar;
+    color: @glass_text;
+    border: none;
+    border-bottom: 1px solid rgba({ink},0.10);
+    box-shadow: inset 0 1px rgba(255,255,255,{0.12 if dark else 0.8});
+    min-height: 38px;
+    padding: 0 8px;
+}}
+headerbar:backdrop {{ background: @glass_window; color: @glass_dim; }}
+
+button, spinbutton, combobox button {{
+    background: rgba({ink},{0.09 if dark else 0.05});
+    color: @glass_text;
+    border: 1px solid rgba({ink},{0.10 if dark else 0.12});
+    border-radius: {r}px;
+    box-shadow: inset 0 1px rgba(255,255,255,{0.08 if dark else 0.75});
+    text-shadow: none;
+    -gtk-icon-shadow: none;
+    transition: background-color 160ms ease-out;
+}}
+button:hover {{ background: rgba({ink},{0.15 if dark else 0.09}); }}
+button:active, button:checked {{ background: rgba({ink},{0.24 if dark else 0.17}); box-shadow: none; }}
+button:disabled {{ color: @glass_dim; background: rgba({ink},0.03); box-shadow: none; }}
+button.flat, headerbar button.flat, spinbutton button {{ background: none; border-color: transparent; box-shadow: none; }}
+button.flat:hover, spinbutton button:hover {{ background: rgba({ink},0.10); }}
+button.suggested-action {{ background: @glass_accent; color: @glass_on_accent; }}
+button.suggested-action:hover {{ background: shade(@glass_accent, 1.08); }}
+button.destructive-action {{ background: {c["neg"]}; color: {"#ffffff" if contrast(c["neg"], "#ffffff") >= 3 else "#14161f"}; }}
+button.link {{ background: none; border: none; box-shadow: none; }}
+
+entry, spinbutton {{
+    background: rgba({ink},{0.07 if dark else 0.04});
+    color: @glass_text;
+    border: 1px solid rgba({ink},{0.14 if dark else 0.15});
+    border-radius: {r}px;
+    box-shadow: none;
+}}
+spinbutton > entry, spinbutton > text {{ background: none; border: none; }}
+
+menu, .menu, .context-menu, popover.background > contents, popover.background.menu > contents {{
+    background-color: {c["tooltip"]};
+    color: @glass_text;
+    border: 1px solid rgba({ink},0.14);
+    border-radius: {popup}px;
+    padding: 6px;
+}}
+menuitem, modelbutton, popover.menu modelbutton {{ border-radius: {max(r - 2, 2)}px; padding: 5px 10px; }}
+menuitem:hover, modelbutton:hover, popover.menu modelbutton:hover {{ background: @glass_accent; color: @glass_on_accent; }}
+tooltip, tooltip.background {{ background-color: {c["tooltip"]}; color: @glass_text; border-radius: {min(popup, 11)}px; }}
+tooltip * {{ color: @glass_text; }}
+
+*:selected, selection, row:selected, treeview.view:selected {{ background-color: @glass_accent; color: @glass_on_accent; }}
+switch {{ background: rgba({ink},0.18); border: none; border-radius: 99px; box-shadow: none; }}
+switch:checked {{ background: @glass_accent; }}
+switch slider {{ background: #ffffff; border: none; border-radius: 99px; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }}
+check, radio {{ background: rgba({ink},0.08); border: 1px solid rgba({ink},0.28); box-shadow: none; }}
+check {{ border-radius: 5px; }}
+check:checked, radio:checked, check:indeterminate {{ background: @glass_accent; color: @glass_on_accent; border-color: transparent; }}
+scale trough, progressbar trough, levelbar trough {{ background: rgba({ink},0.14); border: none; border-radius: 99px; }}
+scale highlight, progressbar progress {{ background: @glass_accent; border: none; border-radius: 99px; }}
+scale slider {{ background: #ffffff; border: 1px solid rgba(0,0,0,0.12); border-radius: 99px; box-shadow: 0 1px 3px rgba(0,0,0,0.25); }}
+scrollbar, scrollbar trough {{ background: transparent; border: none; }}
+scrollbar slider {{ background: rgba({ink},0.32); border-radius: 99px; }}
+scrollbar slider:hover {{ background: rgba({ink},0.5); }}
+notebook > header {{ background: rgba({ink},0.04); border-color: rgba({ink},0.10); }}
+notebook > header tab:checked {{ color: @glass_text; box-shadow: inset 0 -2px @glass_accent; }}
+.sidebar, placessidebar, stacksidebar {{ background-color: {c["window_alt"]}; }}
+frame > border, .frame, separator {{ border-color: rgba({ink},0.12); }}
+"""
+    if major == 3:
+        body += f"""
+decoration {{ border-radius: {wr}px; }}
+.titlebar, headerbar {{ border-radius: {wr}px {wr}px 0 0; }}
+.maximized .titlebar, .tiled .titlebar, .maximized headerbar, .tiled headerbar {{ border-radius: 0; }}
+menuitem:hover > *, modelbutton:hover > * {{ color: @glass_on_accent; }}
+"""
+    else:
+        body += f"""
+window.csd {{ border-radius: {wr}px; }}
+window.maximized, window.fullscreen {{ border-radius: 0; }}
+"""
+    if cfg["window_style"] in ("lights", "breeze"):
+        body += """
+windowcontrols button, button.titlebutton { min-width: 13px; min-height: 13px; padding: 0; margin: 0 4px; border: none; border-radius: 99px; box-shadow: none; }
+windowcontrols button > image, button.titlebutton > image { -gtk-icon-size: 9px; min-width: 13px; min-height: 13px; padding: 0; background: none; color: transparent; }
+windowcontrols button.close, button.titlebutton.close { background: #ff5f57; }
+windowcontrols button.minimize, button.titlebutton.minimize { background: #febc2e; }
+windowcontrols button.maximize, button.titlebutton.maximize { background: #28c840; }
+windowcontrols button:hover > image, button.titlebutton:hover > image { color: rgba(0,0,0,0.65); }
+windowcontrols button:backdrop, button.titlebutton:backdrop { background: rgba(%s,0.22); }
+""" % ink
+        if major == 3:  # GTK 3 has no such property
+            body = body.replace("-gtk-icon-size: 9px; ", "")
+    return f'@import url("{base}");\n\n{defines}{legacy}{body}'
+
+
+def adwaita_css(cfg):
+    """libadwaita ignores themes, but reads named colours from user CSS."""
+    def block(mode):
+        c, accent = PALETTE[mode], cfg["accent_" + mode.lower()]
+        on_accent = "#ffffff" if contrast(accent, "#ffffff") >= 3 else "#14161f"
+        values = {"accent-bg-color": accent, "accent-fg-color": on_accent, "window-bg-color": c["window"],
+                  "window-fg-color": c["text"], "view-bg-color": c["view"], "view-fg-color": c["text"],
+                  "headerbar-bg-color": c["header"], "headerbar-fg-color": c["text"],
+                  "headerbar-backdrop-color": c["window"], "sidebar-bg-color": c["window_alt"],
+                  "sidebar-fg-color": c["text"], "popover-bg-color": c["tooltip"], "popover-fg-color": c["text"],
+                  "dialog-bg-color": c["window"], "dialog-fg-color": c["text"]}
+        return ":root {\n" + "".join(f"    --{k}: {v};\n" for k, v in values.items()) \
+            + f"    --window-radius: {cfg['window_radius']}px;\n}}\n"
+    light, dark = block("Light"), block("Dark")
+    return f"/* KDE Glass 2026 */\n{light}@media (prefers-color-scheme: dark) {{\n{dark}}}\n"
+
+
+def gtk_theme(cfg, out):
+    base = out / "themes" / STYLE
+    for major in (3, 4):
+        folder = base / f"gtk-{major}.0"
+        folder.mkdir(parents=True, exist_ok=True)
+        # The KDE settings daemon asks GTK for the -dark file with dark schemes.
+        (folder / "gtk.css").write_text(gtk_css(cfg, "Light", major), encoding="utf-8")
+        (folder / "gtk-dark.css").write_text(gtk_css(cfg, "Dark", major), encoding="utf-8")
+    (base / "index.theme").write_text(
+        "[Desktop Entry]\nType=X-GNOME-Metatheme\nName=Glass 2026\nComment=Liquid glass theme\nEncoding=UTF-8\n\n"
+        f"[X-GNOME-Metatheme]\nGtkTheme={STYLE}\nIconTheme=breeze\nCursorTheme=breeze_cursors\n", encoding="utf-8")
+    (base / "libadwaita.css").write_text(adwaita_css(cfg), encoding="utf-8")
+
+
+# -------------------------------------------------------------------- main
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=ROOT / "glass.conf")
+    parser.add_argument("--out", type=Path, default=ROOT / "build/share", help="output folder; it is replaced")
+    parser.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", dest="overrides")
+    parser.add_argument("--get", metavar="NAME", help="print one setting and stop")
+    args = parser.parse_args()
+    try:
+        cfg = load_settings(args.config, args.overrides)
+    except (SettingsError, configparser.Error, OSError) as error:
+        sys.exit(f"glass.conf: {error}")
+    if args.get:
+        value = cfg.get(args.get)
+        print({True: "yes", False: "no"}.get(value, value) if isinstance(value, bool) else value)
+        return
+
+    out = args.out.resolve()
+    if out.exists():
+        if any(out.iterdir()) and not (out / "settings.tsv").exists():
+            sys.exit(f"{out} is not empty and was not made by this script")
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    plasma_style(cfg, out)
+    for mode in PALETTE:
+        color_scheme(cfg, mode, out)
+    global_theme(cfg, out)
+    gtk_theme(cfg, out)
+    shutil.copytree(ROOT / "plasmoid", out / "plasma/plasmoids/org.glass2026.dock")
+    shutil.copytree(ROOT / "wallpapers", out / "wallpapers", ignore=shutil.ignore_patterns("*.py"))
+    runtime_settings(cfg, out)
+    print(f"Theme files written to {out}")
+
+
+if __name__ == "__main__":
+    main()

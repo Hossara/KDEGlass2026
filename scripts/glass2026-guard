@@ -1,0 +1,30 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# KWin refuses effects compiled for another KWin version. After a Plasma
+# upgrade this turns on KDE's own blur for the session, so panels and menus
+# stay readable until install.sh has compiled the glass effect again.
+
+call() {
+    gdbus call --session --dest org.kde.KWin --object-path /Effects --method "org.kde.kwin.Effects.$1" "$2" 2>/dev/null
+}
+
+tries=0
+until answer=$(call isEffectLoaded glass2026); do
+    tries=$((tries + 1))
+    [ "$tries" -ge 20 ] && exit 0
+    sleep 1
+done
+[ "$answer" = "(true,)" ] && exit 0
+
+# The user may have turned it off on purpose.
+[ "$(kreadconfig6 --file kwinrc --group Plugins --key glass2026Enabled --default false)" = true ] || exit 0
+
+call loadEffect blur >/dev/null
+gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+    --method org.freedesktop.Notifications.Notify "Glass 2026" 0 preferences-desktop-theme \
+    "Liquid glass is paused" \
+    "KWin was updated. Run install.sh from KDE Glass 2026 again to rebuild the effect. Normal blur is used until then." \
+    "[]" "{}" 15000 >/dev/null 2>&1
+exit 0

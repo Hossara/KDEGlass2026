@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "KDE Glass 2026 contributors" }],
+        "Category": "Windows and Tasks",
+        "Description": "Application dock with icons that grow under the pointer",
+        "Icon": "preferences-system-windows",
+        "Id": "org.glass2026.dock",
+        "License": "GPL-2.0-or-later",
+        "Name": "Glass Dock",
+        "Version": "1.0.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.multitasking"]
+}

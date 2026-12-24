@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "KDE Glass 2026 contributors" }],
+        "Id": "Glass2026",
+        "License": "CC-BY-SA-4.0",
+        "Name": "Glass 2026"
+    }
+}
