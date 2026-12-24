@@ -16,6 +16,8 @@ PlasmoidItem {
     id: root
 
     readonly property bool keepFloating: Plasmoid.configuration.keepFloating
+    readonly property bool exactIcons: Plasmoid.configuration.exactIcons
+    readonly property bool floatPopups: Plasmoid.configuration.floatPopups
     property var frame: null // the item that draws the panel
     property var watched: []
 
@@ -28,6 +30,9 @@ PlasmoidItem {
         frame?.stateTriggersChanged(); // Plasma decides anew
         stayFloating();
     }
+    // A script that adds this widget writes its settings a moment later.
+    onExactIconsChanged: settle.restart()
+    onFloatPopupsChanged: Qt.callLater(letPopupsFloat)
     Component.onCompleted: Qt.callLater(start)
 
     function start(): void {
@@ -40,12 +45,16 @@ PlasmoidItem {
         }
         frame = item;
         stayFloating();
+        letPopupsFloat();
+        tune();
+    }
+
+    function letPopupsFloat(): void {
         const panel = root.Window.window;
-        if (Plasmoid.configuration.floatPopups && panel && "floatingApplets" in panel) {
+        if (floatPopups && panel && "floatingApplets" in panel) {
             panel.floatingApplets = true;
             Plasmoid.configuration.floatPopups = false; // from now on it is the user's choice
         }
-        tune();
     }
 
     function stayFloating(): void {
@@ -130,14 +139,13 @@ PlasmoidItem {
     }
 
     function adjust(item: var, depth: int): void {
-        if (Plasmoid.configuration.exactIcons && item.roundToIconSize === true) {
+        if (exactIcons && item.roundToIconSize === true) {
             item.roundToIconSize = false;
         }
         if ("smartLauncherItem" in item && "childCount" in item && !item.inPopup) {
             if (!item.children.some(child => child.objectName === "glass2026-marks")) {
                 marks.createObject(item);
             }
-            return;
         }
         // The row of tasks, and the outer items of a widget, which are filled later.
         if (depth < 5 || "stripeCount" in item) {
