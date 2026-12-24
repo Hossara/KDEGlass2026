@@ -685,6 +685,7 @@ def global_theme(cfg, out):
         (base / "contents/defaults").write_text("\n".join(
             name + "\n" + "".join(f"{k}={v}\n" for k, v in keys.items()) for name, keys in groups.items()),
             encoding="utf-8")
+        shutil.copytree(ROOT / "previews" / mode.lower(), base / "contents/previews")
         (base / "contents/layouts/org.kde.plasma.desktop-layout.js").write_text(
             LAYOUT_JS % {"options": json.dumps(options, indent=4)}, encoding="utf-8")
 

@@ -90,6 +90,7 @@ PlasmoidItem {
         Layout.maximumHeight: root.vertical ? length : Infinity
 
         HoverHandler {
+            id: hover
             onHoveredChanged: root.hovered = hovered
             onPointChanged: {
                 if (hovered) {
@@ -130,6 +131,17 @@ PlasmoidItem {
 
                 mainText: model.AppName || model.display || ""
                 subText: running && model.display !== mainText ? (model.display ?? "") : ""
+
+                // A dock that slides in under a resting pointer only gets this.
+                onContainsMouseChanged: {
+                    if (hover.hovered) {
+                        return;
+                    }
+                    if (containsMouse) {
+                        root.pointer = centre;
+                    }
+                    root.hovered = containsMouse;
+                }
 
                 Accessible.role: Accessible.Button
                 Accessible.name: mainText
