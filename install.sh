@@ -161,6 +161,14 @@ if [ $have_decoration = no ] && [ "$window_style" != breeze ]; then
     sets+=(--set window_style=breeze)
 fi
 
+# A round dock next to maximised windows needs to tell KWin how much space it takes.
+if [ $settings_only = no ] && [ "$deps" != no ] && [ "$(package_system)" = apt ] &&
+    ! dpkg-query -W qml6-module-org-kde-layershell >/dev/null 2>&1; then
+    say "Installing a small KDE module for the dock"
+    as_root apt-get install -y --no-install-recommends qml6-module-org-kde-layershell >/dev/null 2>&1 ||
+        warn "It could not be installed, so the dock covers the lowest pixels of maximised windows."
+fi
+
 # ------------------------------------------------------------- theme files
 
 say "Building the theme from glass.conf"
@@ -188,7 +196,7 @@ source=$DATA/glass2026/source
 if [ $settings_only = no ] && [ "$ROOT" != "$source" ]; then
     rm -rf "$source"
     mkdir -p "$source"
-    for item in install.sh uninstall.sh glass.conf tools scripts plasmoid helper previews wallpapers; do
+    for item in install.sh uninstall.sh glass.conf tools scripts plasmoid helper launcher previews wallpapers; do
         cp -R "$ROOT/$item" "$source/"
     done
 fi

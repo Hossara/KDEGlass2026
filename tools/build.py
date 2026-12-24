@@ -56,6 +56,7 @@ CHOICES = {
     "dock_position": ("bottom", "left", "right"),
     "dock_hiding": ("none", "dodge", "auto"),
     "dock_maximized": ("round", "join"),
+    "dock_launcher": ("glass", "kde"),
     "minimize_effect": ("lamp", "squash", "none"),
 }
 SWITCHES = ("dock_magnify", "wobbly_windows", "kde_style", "floating_sidebar", "gtk_theme", "wallpaper")
@@ -89,11 +90,12 @@ LABELS = {
     "dock_zoom": ("Magnified icon size", ""), "dock_height": ("Dock height", ""),
     "dock_spacing": ("Space between icons", ""),
     "bar_height": ("Menu bar height", ""), "dock_hiding": ("Hide the dock", ""),
+    "dock_launcher": ("App launcher in the dock", "Needs less time to open than Plasma's own"),
     "dock_maximized": ("Next to a maximised window", "For a floating dock that is always visible"),
     "animation_length": ("Animation length", "0 turns animations off"),
     "minimize_effect": ("Minimise effect", ""), "wobbly_windows": ("Wobbly windows", ""),
     "kde_style": ("Glass buttons and fields in KDE apps", "System Settings, Dolphin and others"),
-    "floating_sidebar": ("Floating sidebar in System Settings", "Needs the glass buttons and fields"),
+    "floating_sidebar": ("Floating sidebar in System Settings and Dolphin", "Needs the glass buttons and fields"),
     "gtk_theme": ("Matching theme for GTK apps", ""),
     "wallpaper": ("Use the Glass 2026 wallpaper", "Off keeps the wallpaper you have"),
 }
@@ -102,6 +104,7 @@ CHOICE_LABELS = {
     "lights": "Red, yellow and green lights", "squares": "Grey squares", "glyphs": "Plain symbols",
     "breeze": "KDE Breeze", "floating": "Menu bar and floating dock", "attached": "Menu bar and attached dock",
     "taskbar": "One taskbar", "none": "None", "dodge": "When a window needs the space", "auto": "Always",
+    "glass": "Glass Launcher", "kde": "Plasma's Application Dashboard",
     "round": "Stay floating and round", "join": "Join the screen edge",
     "lamp": "Lamp", "squash": "Squash", "left": "Left", "right": "Right", "bottom": "Bottom",
 }
@@ -739,6 +742,11 @@ def color_scheme(cfg, mode, out):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(clear), encoding="utf-8")
 
+    # For Dolphin: one background for toolbar, places and files.
+    flat = [part for part in parts if not part.startswith(("[Colors:Header", "[Colors:View]"))]
+    flat.append(group("View", c["window"], c["window_alt"]))
+    (path.parent / f"{name}Files.colors").write_text("\n".join(flat), encoding="utf-8")
+
 
 # ------------------------------------------------------------ global theme
 
@@ -783,6 +791,12 @@ function add(panel, type, settings) {
         configure(widget, settings);
     }
     return widget;
+}
+
+const LAUNCHERS = ["org.glass2026.launcher", "org.kde.plasma.kickerdash"];
+
+function launcherType() {
+    return LAUNCHERS.find((type, i) => (i > 0 || opt.launcher === "glass") && knownWidgetTypes.indexOf(type) >= 0);
 }
 
 function dockType() {
@@ -859,7 +873,7 @@ function createPanels(screen, apps) {
     dock.screen = screen;
     dock.opacity = "translucent";
     styleDock(dock);
-    add(dock, "org.kde.plasma.kickerdash");
+    add(dock, launcherType());
     addDock(dock, apps);
     add(dock, "org.kde.plasma.trash");
     add(dock, HELPER, {General: helperSettings()});
@@ -936,6 +950,12 @@ function updateDock(panel, tasks) {
         configure(tasks, {General: dockSettings()});
         tasks.reloadConfig();
     }
+    const launcher = firstOf(panel, LAUNCHERS);
+    if (launcher && launcher.type !== launcherType() && differs("launcher")) {
+        const at = launcher.index;
+        launcher.remove();
+        add(panel, launcherType()).index = at;
+    }
     helper(panel, helperSettings());
 }
 
@@ -1001,7 +1021,7 @@ def global_theme(cfg, out, style):
                "magnify": cfg["dock_magnify"], "zoom": cfg["dock_zoom"], "apps": DOCK_APPS,
                "dockHeight": cfg["dock_height"], "barHeight": cfg["bar_height"],
                "spacing": cfg["dock_spacing"], "pitch": dock_metrics(cfg)["pitch"],
-               "maximized": cfg["dock_maximized"], "wallpaper": cfg["wallpaper"],
+               "maximized": cfg["dock_maximized"], "launcher": cfg["dock_launcher"], "wallpaper": cfg["wallpaper"],
                "clockSize": 10 if cfg["dock_style"] != "taskbar" else 12}
     panels = PANELS_JS % {"options": json.dumps(options, indent=4)}
     write_json(out / "glass2026/panels.json", options)
@@ -1296,6 +1316,7 @@ def main():
     gtk_theme(cfg, out)
     shutil.copytree(ROOT / "plasmoid", out / "plasma/plasmoids/org.glass2026.dock")
     shutil.copytree(ROOT / "helper", out / "plasma/plasmoids/org.glass2026.helper")
+    shutil.copytree(ROOT / "launcher", out / "plasma/plasmoids/org.glass2026.launcher")
     dock_ui = out / "plasma/plasmoids/org.glass2026.dock/contents/ui"
     for name in ("WindowDots.qml", "AppProgress.qml"):
         shutil.copy(ROOT / "helper/contents/ui" / name, dock_ui)

@@ -87,6 +87,11 @@ public:
             }
             drawField(painter, option);
             return;
+        case PE_IndicatorDockWidgetResizeHandle:
+            if (m_sidebar) {
+                return; // the panels have an outline of their own
+            }
+            break;
         default:
             break;
         }

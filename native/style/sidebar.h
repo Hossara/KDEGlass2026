@@ -19,6 +19,8 @@ class QWidget;
  *
  * The app paints its pages with the colour scheme, so it gets a variant of the
  * current one with a transparent background for lists and headers.
+ *
+ * Dolphin gets the same for its panels, and one background for the whole window.
  */
 class GlassSidebar : public QObject
 {
@@ -26,6 +28,7 @@ class GlassSidebar : public QObject
 
 public:
     static bool isWanted();
+    static bool isFileManager();
 
     GlassSidebar();
     ~GlassSidebar() override;
@@ -35,6 +38,7 @@ public:
 private:
     void useScheme();
     void wrapSidebar();
+    void wrapPanels();
 
     QPointer<QWidget> m_window;
     QPointer<QWidget> m_pane;

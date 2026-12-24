@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "KDE Glass 2026 contributors" }],
+        "Category": "Application Launchers",
+        "Description": "All apps on one screen, with a search field",
+        "Icon": "view-app-grid-symbolic",
+        "Id": "org.glass2026.launcher",
+        "License": "GPL-2.0-or-later",
+        "Name": "Glass Launcher",
+        "Version": "1.0.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.launchermenu"]
+}

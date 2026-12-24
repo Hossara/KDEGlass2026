@@ -19,11 +19,14 @@ OWNED=(
     "plasma/look-and-feel/$DARK"
     plasma/plasmoids/org.glass2026.dock
     plasma/plasmoids/org.glass2026.helper
+    plasma/plasmoids/org.glass2026.launcher
     color-schemes/Glass2026Light.colors
     color-schemes/Glass2026Dark.colors
     themes/Glass2026
     glass2026/Glass2026LightWindow.colors
     glass2026/Glass2026DarkWindow.colors
+    glass2026/Glass2026LightFiles.colors
+    glass2026/Glass2026DarkFiles.colors
     wallpapers/Glass2026
 )
 

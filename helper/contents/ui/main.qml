@@ -20,6 +20,7 @@ PlasmoidItem {
     readonly property bool floatPopups: Plasmoid.configuration.floatPopups
     property var frame: null // the item that draws the panel
     property var watched: []
+    property QtObject space: null
 
     preferredRepresentation: fullRepresentation
     fullRepresentation: Item {}
@@ -46,7 +47,18 @@ PlasmoidItem {
         frame = item;
         stayFloating();
         letPopupsFloat();
+        reserveSpace();
         tune();
+    }
+
+    // Not on every system, see install.sh.
+    function reserveSpace(): void {
+        const component = Qt.createComponent("DockSpace.qml");
+        const panel = root.Window.window;
+        if (!space && component.status === Component.Ready && panel && "visibilityMode" in panel) {
+            space = component.createObject(root, {panel: panel, wanted: Qt.binding(() => root.keepFloating)});
+        }
+        component.destroy();
     }
 
     function letPopupsFloat(): void {

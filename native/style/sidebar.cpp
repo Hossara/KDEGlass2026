@@ -12,6 +12,7 @@
 
 #include <QApplication>
 #include <QBoxLayout>
+#include <QDockWidget>
 #include <QEvent>
 #include <QLibrary>
 #include <QMainWindow>
@@ -93,8 +94,13 @@ bool GlassSidebar::isWanted()
 {
     const QString app = QCoreApplication::applicationName();
     const QString file = QCoreApplication::applicationFilePath().section(u'/', -1);
-    return (app == QLatin1String("systemsettings") || file == QLatin1String("systemsettings"))
+    return (app == QLatin1String("systemsettings") || file == QLatin1String("systemsettings") || isFileManager())
         && KSharedConfig::openConfig(QStringLiteral("glass2026rc"))->group(QStringLiteral("Controls")).readEntry("Sidebar", true);
+}
+
+bool GlassSidebar::isFileManager()
+{
+    return QCoreApplication::applicationFilePath().section(u'/', -1) == QLatin1String("dolphin");
 }
 
 GlassSidebar::GlassSidebar()
@@ -122,7 +128,7 @@ void GlassSidebar::useScheme()
 {
     const KConfig globals(QStringLiteral("kdeglobals"));
     const QString name = globals.group(QStringLiteral("General")).readEntry("ColorScheme", QString());
-    const QString path = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("glass2026/") + name + QStringLiteral("Window.colors"));
+    const QString path = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("glass2026/") + name + (isFileManager() ? QStringLiteral("Files.colors") : QStringLiteral("Window.colors")));
     if (qApp->property("KDE_COLOR_SCHEME_PATH").toString() != path) {
         qApp->setProperty("KDE_COLOR_SCHEME_PATH", path.isEmpty() ? QVariant() : QVariant(path));
         if (m_window) {
@@ -176,6 +182,26 @@ void GlassSidebar::wrapSidebar()
     }
 }
 
+void GlassSidebar::wrapPanels()
+{
+    if (!hasGlassScheme()) {
+        return;
+    }
+    const auto docks = m_window->findChildren<QDockWidget *>(Qt::FindDirectChildrenOnly);
+    for (QDockWidget *dock : docks) {
+        QWidget *panel = dock->widget();
+        if (!panel || dock->objectName() == QLatin1String("terminalDock") || dynamic_cast<Pane *>(panel)) {
+            continue;
+        }
+        auto pane = new Pane;
+        auto layout = new QVBoxLayout(pane);
+        layout->setContentsMargins(Gap + Inset, Gap + Inset, Gap + Inset, Gap + Inset);
+        dock->setWidget(pane);
+        layout->addWidget(panel);
+        panel->show();
+    }
+}
+
 bool GlassSidebar::eventFilter(QObject *watched, QEvent *event)
 {
     if (!m_window && watched->isWidgetType()) {
@@ -186,7 +212,7 @@ bool GlassSidebar::eventFilter(QObject *watched, QEvent *event)
             qApp->removeEventFilter(this);
         }
     } else if (watched == m_window && event->type() == QEvent::Show) {
-        wrapSidebar();
+        isFileManager() ? wrapPanels() : wrapSidebar();
     } else if (watched == m_window && event->type() == QEvent::PaletteChange && m_list) {
         setClearColor(m_list, m_window->palette().color(QPalette::Window));
         m_list->update();

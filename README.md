@@ -12,6 +12,7 @@ What you get:
 - a KWin effect that blurs and bends what is behind panels, popups and title bars
 - window frames with rounded corners and three button styles
 - a Plasma style, light and dark colour schemes and global themes
+- a full-screen app launcher that stays ready in memory, with search as you type
 - three dock layouts, and an optional dock that magnifies icons under the pointer
 - dots under a dock icon for its open windows, a number from five on, and a bar
   for downloads of apps that report their progress
@@ -105,7 +106,7 @@ All settings and their defaults are explained in [`glass.conf`](glass.conf).
 | `minimize_effect` | `lamp`, `squash`, `none` |
 | `bar_style` | `clear`, `frosted` |
 | `kde_style` | `yes`, `no` (glass buttons and fields in KDE apps) |
-| `floating_sidebar` | `yes`, `no` (floating sidebar in System Settings) |
+| `floating_sidebar` | `yes`, `no` (floating sidebar in System Settings and Dolphin) |
 | `gtk_theme` | `yes`, `no` |
 | `wallpaper` | `yes`, `no` (keep the one you have) |
 
