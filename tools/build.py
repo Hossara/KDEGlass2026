@@ -57,7 +57,7 @@ CHOICES = {
     "dock_hiding": ("none", "dodge", "auto"),
     "minimize_effect": ("lamp", "squash", "none"),
 }
-SWITCHES = ("dock_magnify", "wobbly_windows", "kde_style", "glass_sidebar", "gtk_theme", "wallpaper")
+SWITCHES = ("dock_magnify", "wobbly_windows", "kde_style", "floating_sidebar", "gtk_theme", "wallpaper")
 COLORS = ("accent_light", "accent_dark")
 
 # Names and hints for the settings app.
@@ -90,7 +90,7 @@ LABELS = {
     "animation_length": ("Animation length", "0 turns animations off"),
     "minimize_effect": ("Minimise effect", ""), "wobbly_windows": ("Wobbly windows", ""),
     "kde_style": ("Glass buttons and fields in KDE apps", "System Settings, Dolphin and others"),
-    "glass_sidebar": ("Glass sidebar in System Settings", "Needs the glass buttons and fields"),
+    "floating_sidebar": ("Floating sidebar in System Settings", "Needs the glass buttons and fields"),
     "gtk_theme": ("Matching theme for GTK apps", ""),
     "wallpaper": ("Use the Glass 2026 wallpaper", "Off keeps the wallpaper you have"),
 }
@@ -696,7 +696,7 @@ def color_scheme(cfg, mode, out):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(parts), encoding="utf-8")
 
-    # For windows that paint their own glass, see native/style/sidebar.cpp.
+    # For System Settings, see native/style/sidebar.cpp.
     clear = []
     for part in parts:
         for section, alpha in (("[Colors:Header", 0), ("[Colors:View]", 0.25)):
@@ -885,7 +885,7 @@ def runtime_settings(cfg, out):
     put("glass2026rc", "Window", ButtonStyle=cfg["window_style"], TitlebarOpacity=cfg["titlebar_opacity"],
         Radius=cfg["window_radius"], Rim=cfg["rim"], ClearBar=cfg["bar_style"] == "clear", ShadowSize=cfg["shadow_size"],
         ShadowStrength=cfg["shadow_strength"])
-    put("glass2026rc", "Controls", Radius=cfg["control_radius"], Sidebar=cfg["glass_sidebar"])
+    put("glass2026rc", "Controls", Radius=cfg["control_radius"], Sidebar=cfg["floating_sidebar"])
     put("kwinrc", "Effect-glass2026", BlurStrength=cfg["blur"], NoiseStrength=cfg["grain"],
         Refraction=cfg["refraction"], Bezel=cfg["edge_width"], EdgeLight=cfg["edge_light"],
         Dispersion=cfg["dispersion"], Saturation=cfg["saturation"])

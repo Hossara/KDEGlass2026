@@ -14,12 +14,11 @@
 class QWidget;
 
 /**
- * Turns the main window of System Settings into glass, with the list of pages
- * on a pane that floats in it.
+ * Puts the list of pages in System Settings on a pane that floats in the
+ * window and has the same background as the rest of it.
  *
  * The app paints its pages with the colour scheme, so it gets a variant of the
- * current one with a transparent background for lists and headers. What is
- * behind them is painted here instead.
+ * current one with a transparent background for lists and headers.
  */
 class GlassSidebar : public QObject
 {
@@ -39,6 +38,7 @@ private:
 
     QPointer<QWidget> m_window;
     QPointer<QWidget> m_pane;
+    QPointer<QWidget> m_list;
     QFileSystemWatcher m_globals;
     QTimer m_changed;
 };

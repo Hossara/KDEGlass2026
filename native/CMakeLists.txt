@@ -20,7 +20,7 @@ include(KDECMakeSettings)
 include(KDECompilerSettings NO_POLICY_SCOPE)
 
 find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets DBus)
-find_package(KF6 REQUIRED COMPONENTS Config ColorScheme CoreAddons WindowSystem)
+find_package(KF6 REQUIRED COMPONENTS Config ColorScheme CoreAddons)
 
 if(BUILD_DECORATION)
     find_package(KDecoration3 REQUIRED)

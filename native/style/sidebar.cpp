@@ -9,17 +9,14 @@
 #include <KColorScheme>
 #include <KConfigGroup>
 #include <KSharedConfig>
-#include <KWindowEffects>
 
 #include <QApplication>
 #include <QBoxLayout>
-#include <QDir>
 #include <QEvent>
 #include <QLibrary>
 #include <QMainWindow>
 #include <QPainter>
 #include <QStandardPaths>
-#include <QWindow>
 
 namespace
 {
@@ -81,28 +78,13 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override
     {
-        const bool dark = palette().color(QPalette::Window).lightnessF() < 0.5;
-        const QRectF shape = QRectF(rect()).adjusted(Gap + 0.5, 0.5, -0.5, -Gap - 0.5);
-        QColor fill = palette().color(QPalette::Window);
-        if (KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind)) {
-            fill.setAlphaF(dark ? 0.5 : 0.45);
-        } else {
-            fill = dark ? fill.lighter(130) : fill.darker(104);
-        }
-        QLinearGradient rim(shape.topLeft(), shape.bottomLeft());
-        rim.setColorAt(0, QColor(255, 255, 255, dark ? 70 : 230));
-        rim.setColorAt(0.5, QColor(255, 255, 255, dark ? 22 : 120));
-        rim.setColorAt(1, QColor(255, 255, 255, dark ? 40 : 200));
+        // Same background as the window, so only the outline is drawn.
+        QColor line = palette().color(QPalette::WindowText);
+        line.setAlphaF(0.16);
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.setCompositionMode(QPainter::CompositionMode_Source); // clearer than the window
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(fill);
-        painter.drawRoundedRect(shape, 12, 12);
-        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-        painter.setPen(QPen(rim, 1));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawRoundedRect(shape, 12, 12);
+        painter.setPen(QPen(line, 1));
+        painter.drawRoundedRect(QRectF(rect()).adjusted(Gap + 0.5, 0.5, -0.5, -Gap - 0.5), 12, 12);
     }
 };
 }
@@ -178,8 +160,8 @@ void GlassSidebar::wrapSidebar()
         m_pane->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
         m_pane->show();
         list->setFocus();
-        list->setAttribute(Qt::WA_TranslucentBackground);
-        setClearColor(list, Qt::transparent);
+        m_list = list;
+        setClearColor(list, m_window->palette().color(QPalette::Window));
         if (QObject *root = rootItem(list)) {
             const auto items = root->children();
             for (QObject *item : items) {
@@ -197,27 +179,17 @@ void GlassSidebar::wrapSidebar()
 bool GlassSidebar::eventFilter(QObject *watched, QEvent *event)
 {
     if (!m_window && watched->isWidgetType()) {
-        // A window can only become transparent before it is created, and this
-        // one is created before it is polished.
         const auto window = qobject_cast<QMainWindow *>(watched);
-        if (window && window->isWindow() && !window->testAttribute(Qt::WA_WState_Created)) {
+        if (window && window->isWindow()) {
             m_window = window;
-            window->setAttribute(Qt::WA_TranslucentBackground);
             window->installEventFilter(this);
             qApp->removeEventFilter(this);
         }
-    } else if (watched == m_window) {
-        if (event->type() == QEvent::Show) {
-            wrapSidebar();
-            KWindowEffects::enableBlurBehind(m_window->windowHandle(), true);
-        } else if (event->type() == QEvent::Paint) {
-            QColor fill = m_window->palette().color(QPalette::Window);
-            // Without blur, what is behind the window would be disturbing.
-            fill.setAlphaF(hasGlassScheme() && KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind) ? 0.88 : 1);
-            QPainter painter(m_window);
-            painter.setCompositionMode(QPainter::CompositionMode_Source);
-            painter.fillRect(m_window->rect(), fill);
-        }
+    } else if (watched == m_window && event->type() == QEvent::Show) {
+        wrapSidebar();
+    } else if (watched == m_window && event->type() == QEvent::PaletteChange && m_list) {
+        setClearColor(m_list, m_window->palette().color(QPalette::Window));
+        m_list->update();
     }
     return QObject::eventFilter(watched, event);
 }
