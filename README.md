@@ -20,8 +20,8 @@ Icons are KDE's own Breeze icons.
 
 ## Install
 
-You need Plasma 6.6 or 6.7 for the liquid glass effect: Ubuntu / Kubuntu 26.04
-and 26.10, or Fedora KDE with one of those Plasma versions.
+You need Plasma 6.6, 6.7 or 6.8 for the liquid glass effect: Ubuntu / Kubuntu 26.04
+and 26.10, or Fedora KDE 43 and 44.
 
 ```sh
 git clone https://github.com/hossara/kdeglass2026.git
