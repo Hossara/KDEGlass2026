@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Copies what should survive the installation into the installed global themes:
+the pinned apps, and with --wallpaper the wallpaper too.
+
+Usage: carry-over [--wallpaper OLD_THEME] [--restore-pins] CURRENT BACKUP THEME...
+
+CURRENT and BACKUP are plasma-org.kde.plasma.desktop-appletsrc files, before
+the layout is replaced and before the theme was first installed. OLD_THEME is
+the global theme used before, THEME the folder of an installed Glass theme.
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+TASK_WIDGETS = ("org.kde.plasma.icontasks", "org.kde.plasma.taskmanager", "org.glass2026.dock")
+# What installers before this script wrote over the user's own pins.
+OLD_DEFAULT = ("preferred://filemanager,preferred://browser,applications:org.kde.konsole.desktop,"
+               "applications:org.kde.kate.desktop,applications:systemsettings.desktop")
+DESKTOPS = ("org.kde.plasma.folder", "org.kde.desktopcontainment")
+ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "s": " "}
+
+
+def read(path):
+    groups, group = {}, None
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return groups
+    for line in lines:
+        if line.startswith("["):
+            group = groups.setdefault(tuple(re.findall(r"\[([^\]]*)\]", line)), {})
+        elif "=" in line and group is not None:
+            key, value = line.split("=", 1)
+            group[key.split("[")[0]] = re.sub(r"\\(.)", lambda m: ESCAPES.get(m[1], m[1]), value)
+    return groups
+
+
+def pins(path):
+    """Pinned apps by screen; None where the widget uses its own defaults."""
+    groups, found = read(path), {}
+    for name, keys in groups.items():
+        if len(name) == 4 and name[0] == "Containments" and name[2] == "Applets" \
+                and keys.get("plugin") in TASK_WIDGETS:
+            screen = groups.get(name[:2], {}).get("lastScreen", "0")
+            general = groups.get(name + ("Configuration", "General"), {})
+            found.setdefault(screen, general.get("launchers"))
+    return found
+
+
+def restored(apps, old_apps, force):
+    """Undoes the pins that early versions of install.sh put over the user's own."""
+    if not old_apps:
+        return apps
+    first = next(iter(old_apps.values()))
+    default = OLD_DEFAULT.split(",")
+    result = {}
+    for screen, value in apps.items():
+        old = old_apps.get(screen, first)
+        # Apps may have been added since, so look for the run of apps in the middle.
+        ours = ",".join(default[2:]) in (value or "") and ",".join(default[2:]) not in (old or "")
+        if force or ours:
+            added = [app for app in (value or "").split(",") if app and app not in default]
+            if old:
+                value = ",".join([old] + [app for app in added if app not in old.split(",")])
+            else:
+                value = old
+        result[screen] = value
+    return result
+
+
+def wallpapers(path):
+    """Wallpaper plugin and its settings by screen."""
+    groups, found = read(path), {}
+    for name, keys in groups.items():
+        plugin = keys.get("wallpaperplugin")
+        if len(name) != 2 or name[0] != "Containments" or keys.get("plugin") not in DESKTOPS or not plugin:
+            continue
+        prefix = name + ("Wallpaper", plugin)
+        settings = [[list(group[4:]), values] for group, values in groups.items()
+                    if group[:4] == prefix and len(group) > 4 and values]
+        found.setdefault(keys.get("lastScreen", "0"), {"plugin": plugin, "settings": settings})
+    return found
+
+
+def uses_default(wallpaper):
+    """True for the wallpaper a theme brings, be it Glass 2026 or the old one."""
+    if wallpaper["plugin"] != "org.kde.image":
+        return False
+    image = next((values["Image"] for _, values in wallpaper["settings"] if values.get("Image")), "")
+    return not image or "/wallpapers/Glass2026" in image or image == "Glass2026"
+
+
+def default_wallpaper(theme):
+    folders = [os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")]
+    folders += (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    for folder in folders:
+        image = read(Path(folder) / "plasma/look-and-feel" / theme / "contents/defaults").get(("Wallpaper",), {}).get("Image")
+        if image:
+            return image
+    return None
+
+
+def replace_line(text, name, value):
+    text, count = re.subn(rf"^const {name} = .*;$", lambda _: f"const {name} = {json.dumps(value)};", text, flags=re.M)
+    if count != 1:
+        sys.exit(f"The layout script has no place for: {name}")
+    return text
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--wallpaper", metavar="OLD_THEME")
+    parser.add_argument("--restore-pins", action="store_true")
+    parser.add_argument("current")
+    parser.add_argument("backup")
+    parser.add_argument("themes", nargs="+", type=Path)
+    args = parser.parse_args()
+
+    apps = restored(pins(args.current), pins(args.backup), args.restore_pins)
+
+    images, image = {}, None
+    if args.wallpaper:
+        old = wallpapers(args.backup)
+        images = {screen: old.get(screen, value) if uses_default(value) else value
+                  for screen, value in wallpapers(args.current).items()}
+        images = {screen: value for screen, value in images.items() if not uses_default(value)}
+        image = default_wallpaper(args.wallpaper)
+
+    for theme in args.themes:
+        layout = theme / "contents/layouts/org.kde.plasma.desktop-layout.js"
+        text = replace_line(layout.read_text(encoding="utf-8"), "pins", apps)
+        layout.write_text(replace_line(text, "wallpapers", images), encoding="utf-8")
+        if image:
+            with open(theme / "contents/defaults", "a", encoding="utf-8") as file:
+                file.write(f"\n[Wallpaper]\nImage={image}\n")
+
+
+main()

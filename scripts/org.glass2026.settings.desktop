@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Glass 2026 Settings
+Comment=Change the look of the liquid glass theme
+Exec=@APP@
+Icon=preferences-desktop-theme-global
+Categories=Qt;KDE;Settings;
+Keywords=theme;glass;dock;blur;appearance;
+StartupNotify=true

@@ -14,6 +14,7 @@ What you get:
 - a Plasma style, light and dark colour schemes and global themes
 - three dock layouts, and an optional dock that magnifies icons under the pointer
 - matching GTK 3 and GTK 4 themes, and colours for libadwaita apps
+- a settings app with a preview
 - two wallpapers
 
 Icons are KDE's own Breeze icons.
@@ -42,7 +43,9 @@ afterwards.
 | --- | --- |
 | `--light`, `--dark`, `--auto` | variant to apply; auto follows the time of day |
 | `--layout`, `--keep-layout` | replace your panels, or keep them, without asking |
-| `--set NAME=VALUE` | override one setting |
+| `--set NAME=VALUE` | change one setting and remember it |
+| `--reset` | forget all remembered settings |
+| `--restore-pins` | rebuild the panels with the apps you had pinned before the theme |
 | `--no-native` | no KWin plugins: Breeze window frames and KDE's own blur |
 | `--build` | compile the plugins yourself instead of downloading them |
 | `--keep-deps` | keep the development packages after compiling |
@@ -58,16 +61,34 @@ KWin only loads effects compiled for its exact version, so run `./install.sh
 --keep-layout` again after an upgrade. Until then a small check at login turns
 on KDE's normal blur and tells you about it, so nothing becomes unreadable.
 
+### Keep your own wallpaper
+
+```sh
+./install.sh --set wallpaper=no
+```
+
+This is remembered for the next time. Add `--layout` to bring back a wallpaper
+that an earlier install replaced.
+
 ## Customise
 
-Every setting is explained in [`glass.conf`](glass.conf). Edit it and run
-`./install.sh` again, or try something straight away:
+Open **Glass 2026 Settings** from the application menu. It shows every option
+with a small preview, and applies it without a password.
+
+![Settings app](docs/settings.png)
+
+Your choices are saved in `~/.config/glass2026.conf`, so they survive updates,
+reinstalls and deleting this folder. `./install.sh --reset` forgets them.
+
+The terminal does the same, and remembers what you set:
 
 ```sh
 ./install.sh --layout --set dock_style=taskbar --set window_style=squares
 ./install.sh --layout --set dock_magnify=yes --set dock_height=72
 ./install.sh --keep-layout --set accent=#ff375f --set opacity=30
 ```
+
+All settings and their defaults are explained in [`glass.conf`](glass.conf).
 
 | Setting | Choices |
 | --- | --- |
@@ -78,12 +99,13 @@ Every setting is explained in [`glass.conf`](glass.conf). Edit it and run
 | `buttons` | `left`, `right` |
 | `minimize_effect` | `lamp`, `squash`, `none` |
 | `gtk_theme` | `yes`, `no` |
+| `wallpaper` | `yes`, `no` (keep the one you have) |
 
 Dock settings need `--layout`, because they rebuild the panels.
 
 Blur, refraction, edge light, colour fringing, saturation and grain can also be
 changed live in **System Settings > Window Management > Desktop Effects > Glass
-2026**. Running `install.sh` again sets them back to `glass.conf`.
+2026**, but applying the theme again sets them back to your saved settings.
 
 ### If you want it lighter on the GPU
 

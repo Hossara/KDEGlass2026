@@ -12,10 +12,14 @@ usage() {
     cat <<'EOF'
 Usage: ./install.sh [options]
 
-  --dark | --light | --auto   variant to apply; auto follows the time of day (default: dark)
+  --dark | --light | --auto   variant to apply; auto follows the time of day
+                              (default: the one you have, or dark)
   --layout | --keep-layout    replace your panels with the menu bar and dock, or keep them
                               (default: ask)
-  --set NAME=VALUE            override a setting from glass.conf, can be repeated
+  --set NAME=VALUE            change a setting of glass.conf and remember it, can be repeated
+  --reset                     forget all remembered settings
+  --restore-pins              rebuild the panels with the apps you had pinned before the theme
+  --settings-only             apply settings only and leave the KWin plugins alone
   --no-native                 no KWin plugins: Breeze window frames and KDE's blur
   --build                     compile the KWin plugins here, even if a ready-made build exists
   --keep-deps                 keep the build packages after compiling
@@ -28,7 +32,7 @@ plugins. ./uninstall.sh puts your old settings back.
 EOF
 }
 
-mode=dark layout=ask native=yes build=no deps=ask apply=yes sets=()
+mode='' layout=ask reset=no restore_pins=no settings_only=no native=yes build=no deps=ask apply=yes sets=()
 while [ $# -gt 0 ]; do
     case $1 in
         --dark|--light|--auto) mode=${1#--} ;;
@@ -36,6 +40,9 @@ while [ $# -gt 0 ]; do
         --keep-layout) layout=no ;;
         --set) [ $# -ge 2 ] || die "--set needs NAME=VALUE"; sets+=(--set "$2"); shift ;;
         --set=*) sets+=(--set "${1#--set=}") ;;
+        --reset) reset=yes ;;
+        --restore-pins) restore_pins=yes layout=yes ;;
+        --settings-only) settings_only=yes ;;
         --no-native) native=no ;;
         --build) build=yes ;;
         --keep-deps) deps=keep ;;
@@ -52,9 +59,20 @@ command -v python3 >/dev/null || die "python3 is required."
 command -v kwriteconfig6 >/dev/null || die "KDE Plasma 6 was not found."
 
 # Check glass.conf before anything is installed.
-setting() { python3 "$ROOT/tools/build.py" "${sets[@]}" --get "$1"; }
+USER_SETTINGS=$CONFIG/glass2026.conf
+[ $reset = no ] || rm -f "$USER_SETTINGS"
+build() { python3 "$ROOT/tools/build.py" --user "$USER_SETTINGS" "${sets[@]}" "$@"; }
+setting() { build --get "$1"; }
 window_style=$(setting window_style) || exit 1
 gtk=$(setting gtk_theme)
+[ ${#sets[@]} -eq 0 ] || build --save
+if [ -z "$mode" ]; then
+    mode=dark
+    if [ "$(kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage)" = $LIGHT ]; then mode=light; fi
+    if [ -e "$STATE/theme" ] && [ "$(kreadconfig6 --file kdeglobals --group KDE --key AutomaticLookAndFeel)" = true ]; then
+        mode=auto
+    fi
+fi
 
 # ------------------------------------------------------------ KWin plugins
 
@@ -69,7 +87,7 @@ with urllib.request.urlopen(sys.argv[1], timeout=30) as source, open(sys.argv[2]
     shutil.copyfileobj(source, target)
 EOF
     tar -xzf "$ROOT/build/prebuilt.tar.gz" --no-same-owner -C "$ROOT/build/prebuilt" || return 1
-    [ "$(find "$ROOT/build/prebuilt" -type f | grep -cE "$PLUGIN_FILES")" = 3 ]
+    [ "$(find "$ROOT/build/prebuilt" -type f | grep -cE "$PLUGIN_FILES")" = 4 ]
 }
 
 compile() {
@@ -124,7 +142,10 @@ install_plugins() { # folder that mirrors /
 }
 
 have_decoration=no have_effect=no
-if [ "$native" = yes ]; then
+if [ $settings_only = yes ]; then
+    if grep -q 'decoration\.so$' "$STATE/plugins" 2>/dev/null; then have_decoration=yes; fi
+    if grep -q '/glass2026\.so$' "$STATE/plugins" 2>/dev/null; then have_effect=yes; fi
+elif [ "$native" = yes ]; then
     say "Installing the KWin plugins"
     if [ "$build" = no ] && try_prebuilt; then
         install_plugins "$ROOT/build/prebuilt"
@@ -140,13 +161,28 @@ fi
 # ------------------------------------------------------------- theme files
 
 say "Building the theme from glass.conf"
-python3 "$ROOT/tools/build.py" "${sets[@]}" --out "$ROOT/build/share" >/dev/null
+build --out "$ROOT/build/share" >/dev/null
 for item in "${OWNED[@]}"; do
     rm -rf "${DATA:?}/$item"
     mkdir -p "$(dirname "$DATA/$item")"
     cp -R "$ROOT/build/share/$item" "$DATA/$item"
 done
 clear_theme_cache
+
+# The settings app works on its own copy, so this folder can be deleted.
+source=$DATA/glass2026/source
+if [ $settings_only = no ] && [ "$ROOT" != "$source" ]; then
+    rm -rf "$source"
+    mkdir -p "$source"
+    for item in install.sh uninstall.sh glass.conf tools scripts plasmoid previews wallpapers; do
+        cp -R "$ROOT/$item" "$source/"
+    done
+fi
+app=$(grep -E '/glass2026-settings$' "$STATE/plugins" 2>/dev/null || true)
+if [ -n "$app" ]; then
+    mkdir -p "$DATA/applications"
+    sed "s|@APP@|$app|" "$ROOT/scripts/org.glass2026.settings.desktop" >"$DATA/applications/org.glass2026.settings.desktop"
+fi
 
 if [ "$apply" = no ]; then
     say "Files copied. Choose Glass 2026 in System Settings > Colors & Themes > Global Theme."
@@ -243,12 +279,15 @@ if [ "$layout" = yes ]; then
             [ ! -e "$CONFIG/$file" ] || cp "$CONFIG/$file" "$STATE/panels/"
         done
     fi
-    # The new dock gets the apps that are pinned now.
-    python3 "$ROOT/scripts/keep-pins" "$CONFIG/plasma-org.kde.plasma.desktop-appletsrc" \
-        "$STATE/panels/plasma-org.kde.plasma.desktop-appletsrc" \
-        "$DATA/plasma/look-and-feel/"org.glass2026.*/contents/layouts/org.kde.plasma.desktop-layout.js
     layout_args=(--resetLayout)
 fi
+# Keep the pinned apps and, if wanted, the wallpaper.
+carry=()
+[ "$(setting wallpaper)" = yes ] || carry=(--wallpaper "$(cat "$STATE/theme")")
+[ $restore_pins = no ] || carry+=(--restore-pins)
+python3 "$ROOT/scripts/carry-over" "${carry[@]}" "$CONFIG/plasma-org.kde.plasma.desktop-appletsrc" \
+    "$STATE/panels/plasma-org.kde.plasma.desktop-appletsrc" \
+    "$DATA/plasma/look-and-feel/$LIGHT" "$DATA/plasma/look-and-feel/$DARK"
 
 dbus org.kde.KWin /KWin org.kde.KWin.reconfigure || true
 if [ $have_effect = yes ]; then

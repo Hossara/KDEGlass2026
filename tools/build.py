@@ -56,15 +56,112 @@ CHOICES = {
     "dock_hiding": ("none", "dodge", "auto"),
     "minimize_effect": ("lamp", "squash", "none"),
 }
-SWITCHES = ("dock_magnify", "wobbly_windows", "gtk_theme")
+SWITCHES = ("dock_magnify", "wobbly_windows", "gtk_theme", "wallpaper")
 COLORS = ("accent_light", "accent_dark")
+
+# Names and hints for the settings app.
+SECTIONS = {
+    "glass": "Glass", "liquid": "Liquid effect", "shape": "Corners", "color": "Colours", "window": "Windows",
+    "dock": "Dock and panels", "motion": "Motion", "apps": "Apps", "desktop": "Desktop",
+}
+LABELS = {
+    "opacity": ("Glass opacity", "Lower is clearer, higher is easier to read"),
+    "bar_opacity": ("Menu bar opacity", "The bar at the top of the screen"),
+    "solid_opacity": ("Opacity behind maximised windows", "For panels set to adaptive"),
+    "rim": ("Bright rim", "0 turns it off"),
+    "shadow_size": ("Shadow size", ""), "shadow_strength": ("Shadow strength", "0 turns shadows off"),
+    "blur": ("Blur", "10 and above costs one more GPU pass"),
+    "grain": ("Frosted grain", ""),
+    "refraction": ("Refraction", "How far the edge bends what is behind it"),
+    "edge_width": ("Edge width", "Width of the curved edge"),
+    "edge_light": ("Edge light", ""), "dispersion": ("Colour fringing", "0 is a little faster"),
+    "saturation": ("Colour saturation", "100 is neutral"),
+    "popup_radius": ("Popups", ""), "dock_radius": ("Dock", ""), "window_radius": ("Windows", ""),
+    "control_radius": ("Buttons and fields", ""),
+    "accent_light": ("Accent, light theme", ""), "accent_dark": ("Accent, dark theme", ""),
+    "window_style": ("Window style", ""), "buttons": ("Button side", ""),
+    "titlebar_opacity": ("Title bar opacity", ""), "menu_opacity": ("Menu opacity", ""),
+    "dock_style": ("Dock style", ""), "dock_position": ("Position", "A taskbar is always at the bottom"),
+    "dock_magnify": ("Magnify icons under the pointer", "Without it the dock has window previews"),
+    "dock_zoom": ("Magnified icon size", ""), "dock_height": ("Dock height", ""),
+    "bar_height": ("Menu bar height", ""), "dock_hiding": ("Hide the dock", ""),
+    "animation_length": ("Animation length", "0 turns animations off"),
+    "minimize_effect": ("Minimise effect", ""), "wobbly_windows": ("Wobbly windows", ""),
+    "gtk_theme": ("Matching theme for GTK apps", ""),
+    "wallpaper": ("Use the Glass 2026 wallpaper", "Off keeps the wallpaper you have"),
+}
+CHOICE_LABELS = {
+    "lights": "Red, yellow and green lights", "squares": "Grey squares", "glyphs": "Plain symbols",
+    "breeze": "KDE Breeze", "floating": "Menu bar and floating dock", "attached": "Menu bar and attached dock",
+    "taskbar": "One taskbar", "none": "None", "dodge": "When a window needs the space", "auto": "Always",
+    "lamp": "Lamp", "squash": "Squash", "left": "Left", "right": "Right", "bottom": "Bottom",
+}
+PIXELS = {"shadow_size", "refraction", "edge_width", "popup_radius", "dock_radius", "window_radius", "control_radius",
+          "dock_height", "bar_height"}
+PLAIN = {"blur", "grain"}
+# These only take effect when the panels or desktops are created again.
+NEEDS_LAYOUT = {"dock_style", "dock_position", "dock_magnify", "dock_zoom", "dock_height", "bar_height", "dock_hiding",
+                "wallpaper"}
 
 
 class SettingsError(Exception):
     pass
 
 
-def load_settings(path, overrides):
+def load_settings(path, overrides, user=None):
+    """Values of glass.conf, changed by the user's saved settings, changed by --set."""
+    base = read_settings(path, [])
+    saved = []
+    if user and user.exists():
+        cp = configparser.ConfigParser(inline_comment_prefixes=None)
+        cp.read(user, encoding="utf-8")
+        for key, value in cp["settings"].items() if "settings" in cp else ():
+            try:  # one stale value must not block an update
+                read_settings(path, [f"{key}={value}"])
+                saved.append(f"{key}={value}")
+            except SettingsError as error:
+                print(f"{user}: ignored, {error}", file=sys.stderr)
+    return base, read_settings(path, saved + overrides)
+
+
+def as_text(value):
+    return ("yes" if value else "no") if isinstance(value, bool) else str(value)
+
+
+def save_settings(user, base, cfg):
+    """Keeps only what differs from glass.conf, so new defaults still arrive."""
+    changed = [f"{key} = {as_text(value)}\n" for key, value in cfg.items() if value != base[key]]
+    user.parent.mkdir(parents=True, exist_ok=True)
+    temp = user.with_name(user.name + ".new")
+    temp.write_text("# Your KDE Glass 2026 settings, see glass.conf for all of them.\n[settings]\n" + "".join(changed),
+                    encoding="utf-8")
+    temp.replace(user)
+
+
+def describe(path, base, cfg):
+    """Everything the settings app shows."""
+    cp = configparser.ConfigParser(inline_comment_prefixes=None)
+    cp.read(path, encoding="utf-8")
+    sections = []
+    for section in cp.sections():
+        items = []
+        for key in cp[section]:
+            label, hint = LABELS[key]
+            item = {"key": key, "label": label, "hint": hint, "value": as_text(cfg[key]),
+                    "standard": as_text(base[key]), "layout": key in NEEDS_LAYOUT}
+            if key in RANGES:
+                item |= {"type": "range", "low": RANGES[key][0], "high": RANGES[key][1],
+                         "unit": " px" if key in PIXELS else "" if key in PLAIN else " %"}
+            elif key in CHOICES:
+                item |= {"type": "choice", "choices": [{"value": v, "text": CHOICE_LABELS[v]} for v in CHOICES[key]]}
+            else:
+                item["type"] = "switch" if key in SWITCHES else "color"
+            items.append(item)
+        sections.append({"title": SECTIONS[section], "items": items})
+    return sections
+
+
+def read_settings(path, overrides):
     cp = configparser.ConfigParser(inline_comment_prefixes=None)
     with open(path, encoding="utf-8") as fh:
         cp.read_file(fh)
@@ -576,8 +673,10 @@ DOCK_APPS = ("preferred://filemanager,preferred://browser,applications:org.kde.k
 
 LAYOUT_JS = """// Generated by tools/build.py from glass.conf.
 const opt = %(options)s;
-// Pinned apps by screen, filled in by scripts/keep-pins from the old panels.
+// Pinned apps by screen, filled in by scripts/carry-over from the old panels.
 const pins = {};
+// Wallpapers by screen, only with wallpaper = no.
+const wallpapers = {};
 
 function add(panel, type, settings) {
     if (knownWidgetTypes.indexOf(type) < 0) {
@@ -666,7 +765,14 @@ for (let screen = 0; screen < screenCount; ++screen) {
 }
 
 for (const desktop of desktops()) {
-    desktop.wallpaperPlugin = "org.kde.image";
+    const old = wallpapers[desktop.screen];
+    desktop.wallpaperPlugin = old ? old.plugin : "org.kde.image";
+    for (const [group, settings] of old ? old.settings : []) {
+        desktop.currentConfigGroup = ["Wallpaper", old.plugin].concat(group);
+        for (const key in settings) {
+            desktop.writeConfig(key, settings[key]);
+        }
+    }
 }
 """
 
@@ -693,10 +799,11 @@ def global_theme(cfg, out):
             "[kdeglobals][General]": {"ColorScheme": f"{STYLE}{mode}"},
             "[kdeglobals][Icons]": {"Theme": "breeze" if mode == "Light" else "breeze-dark"},
             "[plasmarc][Theme]": {"name": STYLE},
-            "[Wallpaper]": {"Image": STYLE},
             "[kcminputrc][Mouse]": {"cursorTheme": "breeze_cursors" if mode == "Dark" else "Breeze_Light"},
             "[kwinrc][org.kde.kdecoration2]": deco,
         }
+        if cfg["wallpaper"]:
+            groups["[Wallpaper]"] = {"Image": STYLE}
         (base / "contents/defaults").write_text("\n".join(
             name + "\n" + "".join(f"{k}={v}\n" for k, v in keys.items()) for name, keys in groups.items()),
             encoding="utf-8")
@@ -929,15 +1036,25 @@ def main():
     parser.add_argument("--config", type=Path, default=ROOT / "glass.conf")
     parser.add_argument("--out", type=Path, default=ROOT / "build/share", help="output folder; it is replaced")
     parser.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", dest="overrides")
+    parser.add_argument("--user", type=Path, metavar="FILE", help="saved settings that change those of --config")
+    parser.add_argument("--save", action="store_true", help="write the settings to the --user file and stop")
+    parser.add_argument("--describe", action="store_true", help="print all settings as JSON and stop")
     parser.add_argument("--get", metavar="NAME", help="print one setting and stop")
     args = parser.parse_args()
     try:
-        cfg = load_settings(args.config, args.overrides)
+        base, cfg = load_settings(args.config, args.overrides, args.user)
     except (SettingsError, configparser.Error, OSError) as error:
         sys.exit(f"glass.conf: {error}")
     if args.get:
-        value = cfg.get(args.get)
-        print({True: "yes", False: "no"}.get(value, value) if isinstance(value, bool) else value)
+        print(as_text(cfg.get(args.get)))
+        return
+    if args.describe:
+        print(json.dumps(describe(args.config, base, cfg)))
+        return
+    if args.save:
+        if not args.user:
+            parser.error("--save needs --user")
+        save_settings(args.user, base, cfg)
         return
 
     out = args.out.resolve()

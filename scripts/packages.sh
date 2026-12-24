@@ -36,7 +36,7 @@ install_build_packages() {
         dnf)
             as_root dnf install -y --setopt=install_weak_deps=False \
                 cmake ninja-build gcc-c++ extra-cmake-modules gettext \
-                kwin-devel kdecoration-devel qt6-qtbase-devel qt6-qtbase-private-devel \
+                kwin-devel kdecoration-devel qt6-qtdeclarative-devel qt6-qtbase-devel qt6-qtbase-private-devel \
                 kf6-kconfig-devel kf6-kcoreaddons-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel \
                 kf6-kwindowsystem-devel libepoxy-devel libdrm-devel wayland-devel libxcb-devel \
                 libxkbcommon-devel mesa-libEGL-devel mesa-libGL-devel ;;
@@ -44,7 +44,7 @@ install_build_packages() {
             as_root apt-get update -qq || true
             as_root apt-get install -y --no-install-recommends \
                 cmake ninja-build g++ extra-cmake-modules gettext \
-                kwin-dev libkdecorations3-dev qt6-base-dev qt6-base-private-dev \
+                kwin-dev libkdecorations3-dev qt6-base-dev qt6-base-private-dev qt6-declarative-dev \
                 libkf6config-dev libkf6coreaddons-dev libkf6configwidgets-dev libkf6kcmutils-dev \
                 libkf6windowsystem-dev libepoxy-dev libdrm-dev libwayland-dev libxkbcommon-dev \
                 libxcb1-dev libxcb-composite0-dev libxcb-cursor-dev libxcb-damage0-dev \

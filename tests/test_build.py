@@ -52,6 +52,25 @@ class BuildTest(unittest.TestCase):
                 with self.subTest(key=key, value=value):
                     self.check(f"{key}={value}")
 
+    def test_saved_settings(self):
+        user = self.out.parent / "user.conf"
+        run = lambda *args: subprocess.run([sys.executable, ROOT / "tools/build.py", "--user", user, *args],
+                                           capture_output=True, text=True, check=True).stdout.strip()
+        run("--set", "opacity=30", "--set", "accent=#FF375F", "--save")
+        run("--set", "dock_style=taskbar", "--save")
+        self.assertEqual([run("--get", key) for key in ("opacity", "accent_dark", "dock_style", "blur")],
+                         ["30", "#ff375f", "taskbar", "6"])
+        run("--set", "opacity=46", "--save")  # back to the default
+        self.assertNotIn("opacity", user.read_text().replace("_opacity", ""))
+        user.write_text(user.read_text() + "gone = 1\nblur = 99\n")  # from another version
+        self.assertEqual(run("--get", "blur"), "6")
+
+    def test_every_setting_is_described(self):
+        result = subprocess.run([sys.executable, ROOT / "tools/build.py", "--describe"], capture_output=True, check=True)
+        items = [item for section in json.loads(result.stdout) for item in section["items"]]
+        self.assertEqual({item["key"] for item in items},
+                         {*theme.RANGES, *theme.CHOICES, *theme.SWITCHES, *theme.COLORS})
+
     def test_bad_values_are_refused(self):
         for setting in ("opacity=500", "opacity=x", "accent=red", "dock_style=round", "gtk_theme=maybe", "nope=1"):
             with self.subTest(setting):
