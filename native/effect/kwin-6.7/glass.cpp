@@ -264,6 +264,7 @@ void GlassEffect::reconfigure(ReconfigureFlags flags)
     m_bezel = GlassConfig::bezel();
     m_dispersion = GlassConfig::dispersion() / 100.0;
     m_edgeLight = GlassConfig::edgeLight() / 100.0;
+    m_corners.reconfigure();
     m_colorMatrix = colorTransformMatrix(GlassConfig::saturation() / 100.0, 1.0);
     for (auto &[window, data] : m_windows) {
         data.blurItem->setPixelsToExpandRepaintsBelowOpaqueRegions(m_expandSize);

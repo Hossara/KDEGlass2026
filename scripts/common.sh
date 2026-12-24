@@ -44,6 +44,11 @@ dbus() { # service path method args...
     gdbus call --session --dest "$1" --object-path "$2" --method "$3" "${@:4}" >/dev/null 2>&1
 }
 
+effect_loaded() {
+    [ "$(gdbus call --session --dest org.kde.KWin --object-path /Effects \
+        --method org.kde.kwin.Effects.isEffectLoaded glass2026 2>/dev/null)" = "(true,)" ]
+}
+
 clear_theme_cache() {
     rm -f "$CACHE"/plasma_theme_Glass2026*.kcache "$CACHE"/plasma-svgelements*
 }

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Usage: build-plugins FOLDER [cmake options]
+# Compiles the KWin plugins and puts them in FOLDER, laid out as below /.
+set -euo pipefail
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+stage=$1
+shift
+rm -rf "$ROOT/build/native" "$stage"
+cmake -S "$ROOT/native" -B "$ROOT/build/native" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr -DKDE_INSTALL_USE_QT_SYS_PATHS=ON "$@"
+cmake --build "$ROOT/build/native"
+DESTDIR=$stage cmake --install "$ROOT/build/native" --strip

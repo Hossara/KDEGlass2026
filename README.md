@@ -29,16 +29,23 @@ cd kdeglass2026
 ./install.sh
 ```
 
-The script installs build packages, compiles the effect and the window frames,
-copies the theme and applies it. It asks before it replaces your panels and
-keeps a backup of every setting it changes. Log out and in once at the end.
+The script downloads the effect and window frames ready-made for your system
+(about 100 KB), copies the theme and applies it. It asks before it replaces your
+panels, keeps the apps you pinned, and backs up every setting it changes. Log
+out and in once at the end.
+
+If there is no ready-made build for your KWin version yet, it offers to compile
+one. That downloads about 150 MB of development packages, which it removes again
+afterwards.
 
 | Option | |
 | --- | --- |
 | `--light`, `--dark`, `--auto` | variant to apply; auto follows the time of day |
 | `--layout`, `--keep-layout` | replace your panels, or keep them, without asking |
 | `--set NAME=VALUE` | override one setting |
-| `--no-native` | compile nothing: Breeze window frames and KDE's own blur |
+| `--no-native` | no KWin plugins: Breeze window frames and KDE's own blur |
+| `--build` | compile the plugins yourself instead of downloading them |
+| `--keep-deps` | keep the development packages after compiling |
 
 `./uninstall.sh` removes everything and restores your old settings and panels.
 
@@ -106,6 +113,10 @@ ctest --test-dir build/test
 `native/effect/kwin-6.x` is generated from KWin's blur effect. To support
 another KWin version run `native/effect/port.py <kwin source folder>`; it stops
 if KWin's code changed in a way it does not know.
+
+The ready-made plugins are built by `.github/workflows/plugins.yml` and published
+in the `plugins` release. It runs when `native/` changes and once a day, to catch
+new KWin versions.
 
 ## License
 

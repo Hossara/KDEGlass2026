@@ -5,6 +5,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/common.sh
 . "$ROOT/scripts/common.sh"
+# shellcheck source=scripts/packages.sh
+. "$ROOT/scripts/packages.sh"
 
 usage() {
     cat <<'EOF'
@@ -14,17 +16,19 @@ Usage: ./install.sh [options]
   --layout | --keep-layout    replace your panels with the menu bar and dock, or keep them
                               (default: ask)
   --set NAME=VALUE            override a setting from glass.conf, can be repeated
-  --no-native                 do not compile anything: Breeze window frames and KDE's blur
-  --no-deps                   do not install build packages
+  --no-native                 no KWin plugins: Breeze window frames and KDE's blur
+  --build                     compile the KWin plugins here, even if a ready-made build exists
+  --keep-deps                 keep the build packages after compiling
+  --no-deps                   compile with what is already installed
   --no-apply                  copy the files only, change no settings
   -h, --help                  show this help
 
-Run it as your normal user. It asks for your password to install build packages
-and the compiled KWin plugins. ./uninstall.sh puts your old settings back.
+Run it as your normal user. It asks for your password to install the KWin
+plugins. ./uninstall.sh puts your old settings back.
 EOF
 }
 
-mode=dark layout=ask native=yes deps=yes apply=yes sets=()
+mode=dark layout=ask native=yes build=no deps=ask apply=yes sets=()
 while [ $# -gt 0 ]; do
     case $1 in
         --dark|--light|--auto) mode=${1#--} ;;
@@ -33,6 +37,8 @@ while [ $# -gt 0 ]; do
         --set) [ $# -ge 2 ] || die "--set needs NAME=VALUE"; sets+=(--set "$2"); shift ;;
         --set=*) sets+=(--set "${1#--set=}") ;;
         --no-native) native=no ;;
+        --build) build=yes ;;
+        --keep-deps) deps=keep ;;
         --no-deps) deps=no ;;
         --no-apply) apply=no ;;
         -h|--help) usage; exit 0 ;;
@@ -50,51 +56,43 @@ setting() { python3 "$ROOT/tools/build.py" "${sets[@]}" --get "$1"; }
 window_style=$(setting window_style) || exit 1
 gtk=$(setting gtk_theme)
 
-# ---------------------------------------------------------------- packages
+# ------------------------------------------------------------ KWin plugins
 
-install_packages() {
-    local id
-    id=$(. /etc/os-release; echo " ${ID:-} ${ID_LIKE:-} ")
-    case $id in
-        *" fedora "*)
-            as_root dnf install -y cmake ninja-build gcc-c++ extra-cmake-modules gettext \
-                kwin-devel kdecoration-devel qt6-qtbase-devel qt6-qtbase-private-devel \
-                kf6-kconfig-devel kf6-kcoreaddons-devel kf6-kconfigwidgets-devel kf6-kcmutils-devel \
-                kf6-kwindowsystem-devel libepoxy-devel libdrm-devel wayland-devel libxcb-devel \
-                libxkbcommon-devel mesa-libEGL-devel mesa-libGL-devel ;;
-        *" ubuntu "*|*" debian "*)
-            as_root apt-get update -qq || true
-            as_root apt-get install -y cmake ninja-build g++ extra-cmake-modules gettext \
-                kwin-dev libkdecorations3-dev qt6-base-dev qt6-base-private-dev \
-                libkf6config-dev libkf6coreaddons-dev libkf6configwidgets-dev libkf6kcmutils-dev \
-                libkf6windowsystem-dev libepoxy-dev libdrm-dev libwayland-dev libxkbcommon-dev \
-                libxcb1-dev libxcb-composite0-dev libxcb-cursor-dev libxcb-damage0-dev \
-                libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev \
-                libxcb-render0-dev libxcb-res0-dev libxcb-shape0-dev libxcb-shm0-dev \
-                libxcb-sync-dev libxcb-util-dev libxcb-xfixes0-dev libxcb-xinerama0-dev ;;
-        *) warn "Unknown distribution: install the KWin development packages yourself if the build fails." ;;
-    esac
+try_prebuilt() { # downloads the plugins built by .github/workflows/plugins.yml
+    local name
+    name=$(plugin_archive) || return 1
+    rm -rf "$ROOT/build/prebuilt"
+    mkdir -p "$ROOT/build/prebuilt"
+    python3 - "$RELEASES/$name" "$ROOT/build/prebuilt.tar.gz" 2>/dev/null <<'EOF' || return 1
+import shutil, sys, urllib.request
+with urllib.request.urlopen(sys.argv[1], timeout=30) as source, open(sys.argv[2], "wb") as target:
+    shutil.copyfileobj(source, target)
+EOF
+    tar -xzf "$ROOT/build/prebuilt.tar.gz" --no-same-owner -C "$ROOT/build/prebuilt" || return 1
+    [ "$(find "$ROOT/build/prebuilt" -type f | grep -cE "$PLUGIN_FILES")" = 3 ]
 }
 
-have_decoration=no have_effect=no
-if [ "$native" = yes ]; then
-    if [ "$deps" = yes ]; then
-        say "Installing build packages"
-        install_packages || warn "Some build packages could not be installed."
-    fi
-    builddir=$ROOT/build/native
-    log=$ROOT/build/native.log
+compile() {
+    local before='' stage=$ROOT/build/stage log=$ROOT/build/native.log
     mkdir -p "$ROOT/build"
-    build_native() { # -D options...
-        rm -rf "$builddir"
-        cmake -S "$ROOT/native" -B "$builddir" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=/usr -DKDE_INSTALL_USE_QT_SYS_PATHS=ON "$@" &&
-            cmake --build "$builddir"
-    }
+    if [ "$deps" = ask ]; then
+        warn "There is no ready-made build for this system, so the effect has to be compiled here."
+        warn "That downloads about 150 MB of development packages. They are removed again afterwards."
+        deps=yes
+        if [ -t 0 ]; then
+            read -r -p "Continue? With no, KDE's own blur and window frames are used. [Y/n] " reply
+            case $reply in [nN]*) return 1 ;; esac
+        fi
+    fi
+    if [ "$deps" != no ]; then
+        before=$(installed_packages)
+        say "Installing build packages"
+        install_build_packages || warn "Some build packages could not be installed."
+    fi
     say "Compiling the glass effect and window frames (about a minute)"
-    if build_native >"$log" 2>&1; then
+    if "$ROOT/scripts/build-plugins" "$stage" >"$log" 2>&1; then
         have_decoration=yes have_effect=yes
-    elif build_native -DBUILD_EFFECT=OFF >>"$log" 2>&1; then
+    elif "$ROOT/scripts/build-plugins" "$stage" -DBUILD_EFFECT=OFF >>"$log" 2>&1; then
         have_decoration=yes
         warn "The glass effect did not compile for your KWin version, so KDE's own blur is used."
         warn "Details: $log"
@@ -102,19 +100,37 @@ if [ "$native" = yes ]; then
         warn "Nothing could be compiled, so Breeze window frames and KDE's own blur are used."
         warn "Details: $log"
     fi
-    if [ $have_decoration = yes ]; then
-        say "Installing the KWin plugins"
-        mkdir -p "$STATE"
-        # A running KWin has the old files mapped: replace them, never overwrite.
-        if [ -s "$STATE/plugins" ]; then
-            mapfile -t old < <(grep -E "$PLUGIN_FILES" "$STATE/plugins")
-            [ ${#old[@]} -eq 0 ] || as_root rm -f -- "${old[@]}"
-        fi
-        as_root cmake --install "$builddir" >/dev/null
-        # Kept for uninstall.sh; older entries stay in case the paths changed.
-        { cat "$STATE/plugins" 2>/dev/null || true; cat "$builddir/install_manifest.txt"; echo; } |
-            sed '/^$/d' | sort -u >"$STATE/plugins.new"
-        mv "$STATE/plugins.new" "$STATE/plugins"
+    if [ "$deps" = yes ]; then
+        say "Removing the build packages again"
+        remove_new_packages "$before"
+    fi
+    [ $have_decoration = yes ]
+}
+
+install_plugins() { # folder that mirrors /
+    local file old=()
+    mkdir -p "$STATE"
+    # A running KWin has the old files mapped: replace them, never overwrite.
+    if [ -s "$STATE/plugins" ]; then
+        mapfile -t old < <(grep -E "$PLUGIN_FILES" "$STATE/plugins")
+        [ ${#old[@]} -eq 0 ] || as_root rm -f -- "${old[@]}"
+    fi
+    while read -r file; do
+        as_root rm -f -- "$file"
+        as_root install -D -m 755 "$1$file" "$file"
+        echo "$file"
+    done < <(cd "$1" && find . -type f | sed 's/^\.//' | grep -E "$PLUGIN_FILES") >"$STATE/plugins.new"
+    mv "$STATE/plugins.new" "$STATE/plugins"
+}
+
+have_decoration=no have_effect=no
+if [ "$native" = yes ]; then
+    say "Installing the KWin plugins"
+    if [ "$build" = no ] && try_prebuilt; then
+        install_plugins "$ROOT/build/prebuilt"
+        have_decoration=yes have_effect=yes
+    elif compile; then
+        install_plugins "$ROOT/build/stage"
     fi
 fi
 if [ $have_decoration = no ] && [ "$window_style" != breeze ]; then
@@ -227,15 +243,23 @@ if [ "$layout" = yes ]; then
             [ ! -e "$CONFIG/$file" ] || cp "$CONFIG/$file" "$STATE/panels/"
         done
     fi
+    # The new dock gets the apps that are pinned now.
+    python3 "$ROOT/scripts/keep-pins" "$CONFIG/plasma-org.kde.plasma.desktop-appletsrc" \
+        "$STATE/panels/plasma-org.kde.plasma.desktop-appletsrc" \
+        "$DATA/plasma/look-and-feel/"org.glass2026.*/contents/layouts/org.kde.plasma.desktop-layout.js
     layout_args=(--resetLayout)
 fi
 
 dbus org.kde.KWin /KWin org.kde.KWin.reconfigure || true
 if [ $have_effect = yes ]; then
-    # Unload first: a rebuilt plugin is only read from disk by a fresh KWin.
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect blur || true
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect glass2026 || true
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect glass2026 || true
+    if ! effect_loaded; then
+        # For example when KWin was upgraded but the old one is still running.
+        dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur || true
+        warn "The running KWin did not accept the glass effect yet. It is tried again at the next login."
+    fi
 else
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glass2026 || true
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur || true

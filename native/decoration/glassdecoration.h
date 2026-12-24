@@ -64,6 +64,11 @@ private:
     std::unique_ptr<KDecoration3::DecorationButtonGroup> m_left;
     std::unique_ptr<KDecoration3::DecorationButtonGroup> m_right;
     bool m_buttonsHovered = false;
+    // KDecoration applies borders and radii a moment later, so its own getters
+    // still return the old values while the title bar is laid out.
+    qreal m_height = 0;
+    qreal m_topLeft = 0;
+    qreal m_topRight = 0;
 };
 
 class Button : public KDecoration3::DecorationButton

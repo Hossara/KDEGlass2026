@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Copies the pinned apps of the current panels into the layout script.
+
+Usage: keep-pins CURRENT BACKUP LAYOUT...
+
+CURRENT and BACKUP are plasma-org.kde.plasma.desktop-appletsrc files, before
+the layout is replaced and before the theme was first installed.
+"""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+TASK_WIDGETS = ("org.kde.plasma.icontasks", "org.kde.plasma.taskmanager", "org.glass2026.dock")
+# What installers before this script wrote over the user's own pins.
+OLD_DEFAULT = ("preferred://filemanager,preferred://browser,applications:org.kde.konsole.desktop,"
+               "applications:org.kde.kate.desktop,applications:systemsettings.desktop")
+ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "s": " "}
+
+
+def read(path):
+    groups, group = {}, None
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return groups
+    for line in lines:
+        if line.startswith("["):
+            group = groups.setdefault(tuple(re.findall(r"\[([^\]]*)\]", line)), {})
+        elif "=" in line and group is not None:
+            key, value = line.split("=", 1)
+            group[key.split("[")[0]] = re.sub(r"\\(.)", lambda m: ESCAPES.get(m[1], m[1]), value)
+    return groups
+
+
+def pins(path):
+    """Pinned apps by screen; None where the widget uses its own defaults."""
+    groups, found = read(path), {}
+    for name, keys in groups.items():
+        if len(name) == 4 and name[0] == "Containments" and name[2] == "Applets" \
+                and keys.get("plugin") in TASK_WIDGETS:
+            screen = groups.get(name[:2], {}).get("lastScreen", "0")
+            general = groups.get(name + ("Configuration", "General"), {})
+            found.setdefault(screen, general.get("launchers"))
+    return found
+
+
+def main():
+    current, backup = pins(sys.argv[1]), pins(sys.argv[2])
+    if backup and OLD_DEFAULT in current.values():
+        first = next(iter(backup.values()))
+        current = {screen: backup.get(screen, first) if value == OLD_DEFAULT else value
+                   for screen, value in current.items()}
+    for layout in map(Path, sys.argv[3:]):
+        text = layout.read_text(encoding="utf-8")
+        text, count = re.subn(r"^const pins = .*;$", lambda _: f"const pins = {json.dumps(current)};",
+                              text, flags=re.M)
+        if count != 1:
+            sys.exit(f"{layout}: no place for the pinned apps")
+        layout.write_text(text, encoding="utf-8")
+
+
+main()

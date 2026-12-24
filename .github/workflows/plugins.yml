@@ -1,0 +1,81 @@
+# Builds the KWin plugins that install.sh downloads. KWin only loads effects
+# built for its exact version, so this also looks for new KWin versions daily.
+name: Plugins
+on:
+  push:
+    paths: [native/**, scripts/build-plugins, scripts/packages.sh, .github/workflows/plugins.yml]
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: plugins
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["fedora:43", "fedora:44", "ubuntu:26.04", "ubuntu:26.10"]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT=$PWD
+          . scripts/common.sh
+          . scripts/packages.sh
+          if [ "$(package_system)" = apt ]; then
+              apt-get update -qq
+              apt-get install -y --no-install-recommends python3 kwin-wayland ca-certificates
+          else
+              dnf install -y --setopt=install_weak_deps=False python3 kwin tar gzip findutils
+          fi
+          name=$(plugin_archive)
+          if python3 -c 'import sys, urllib.request as u; u.urlopen(sys.argv[1], timeout=30)' "$RELEASES/$name" 2>/dev/null; then
+              echo "$name is already published"
+              exit 0
+          fi
+          install_build_packages
+          # The build packages can bring a newer KWin with them.
+          name=$(plugin_archive)
+          scripts/build-plugins "$PWD/build/stage"
+          mkdir -p dist
+          tar -C build/stage -czf "dist/$name" .
+          tar -tzf "dist/$name" | grep -cE "$PLUGIN_FILES" | grep -x 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ strategy.job-index }}
+          path: dist
+          if-no-files-found: ignore
+
+  publish:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          files=(dist/*.tar.gz)
+          [ ${#files[@]} -gt 0 ] || exit 0
+          gh release view plugins >/dev/null 2>&1 ||
+              gh release create plugins --prerelease --target "$GITHUB_SHA" --title "Ready-made KWin plugins" \
+                  --notes "Downloaded by install.sh. There is no need to get these by hand."
+          gh release upload plugins "${files[@]}" --clobber

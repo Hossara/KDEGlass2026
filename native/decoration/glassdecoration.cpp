@@ -117,9 +117,9 @@ void Decoration::reconfigure()
 void Decoration::updateGeometry()
 {
     const qreal text = std::ceil(QFontMetricsF(settings()->font()).height());
-    const qreal height = std::max(ButtonSize, text) + 11;
-    setBorders(QMarginsF(0, height, 0, 0));
-    setTitleBar(QRectF(0, 0, size().width(), height));
+    m_height = std::max(ButtonSize, text) + 11;
+    setBorders(QMarginsF(0, m_height, 0, 0));
+    setTitleBar(QRectF(0, 0, size().width(), m_height));
 
     const qreal grip = settings()->largeSpacing();
     const qreal side = window()->isMaximizedHorizontally() ? 0 : grip;
@@ -131,7 +131,7 @@ void Decoration::updateGeometry()
 
 void Decoration::placeButtons()
 {
-    const qreal y = (borderTop() - ButtonSize) / 2;
+    const qreal y = (m_height - ButtonSize) / 2;
     m_left->setSpacing(0);
     m_right->setSpacing(0);
     m_left->setPos(QPointF(SideMargin, y));
@@ -149,7 +149,9 @@ void Decoration::updateFrame()
     const auto corner = [&](Qt::Edges sides) {
         return w->isMaximized() || (edges & sides) == sides ? 0.0 : m_settings.radius;
     };
-    const KDecoration3::BorderRadius radius(corner(Qt::TopEdge | Qt::LeftEdge), corner(Qt::TopEdge | Qt::RightEdge),
+    m_topLeft = corner(Qt::TopEdge | Qt::LeftEdge);
+    m_topRight = corner(Qt::TopEdge | Qt::RightEdge);
+    const KDecoration3::BorderRadius radius(m_topLeft, m_topRight,
                                             corner(Qt::BottomEdge | Qt::RightEdge), corner(Qt::BottomEdge | Qt::LeftEdge));
     setBorderRadius(radius);
 
@@ -168,7 +170,7 @@ void Decoration::updateFrame()
 
     const bool translucent = m_settings.opacity < 1;
     setOpaque(!translucent && w->isMaximized());
-    setBlurRegion(translucent ? QRegion(QRectF(0, 0, size().width(), borderTop()).toAlignedRect()) : QRegion());
+    setBlurRegion(translucent ? QRegion(QRectF(0, 0, size().width(), m_height).toAlignedRect()) : QRegion());
     update();
 }
 
@@ -229,7 +231,7 @@ std::shared_ptr<KDecoration3::DecorationShadow> Decoration::shadowFor(bool activ
 
 void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
 {
-    const QRectF bar(0, 0, size().width(), borderTop());
+    const QRectF bar(0, 0, size().width(), m_height);
     if (!bar.intersects(repaintArea)) {
         return;
     }
@@ -237,13 +239,24 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
     const auto group = w->isActive() ? ColorGroup::Active : ColorGroup::Inactive;
     const QColor base = w->color(group, ColorRole::TitleBar);
 
-    // KWin clips the rounded corners, so plain rectangles are enough here.
+    // KWin rounds the app's own corners, but not the title bar's.
+    QPainterPath shape;
+    shape.moveTo(0, m_height);
+    shape.lineTo(0, m_topLeft);
+    shape.arcTo(0, 0, 2 * m_topLeft, 2 * m_topLeft, 180, -90);
+    shape.lineTo(bar.width() - m_topRight, 0);
+    shape.arcTo(bar.width() - 2 * m_topRight, 0, 2 * m_topRight, 2 * m_topRight, 90, -90);
+    shape.lineTo(bar.width(), m_height);
+    shape.closeSubpath();
+
     painter->save();
     painter->setCompositionMode(QPainter::CompositionMode_Source);
-    painter->fillRect(bar, withAlpha(base, m_settings.opacity));
+    painter->fillRect(bar, Qt::transparent);
     painter->setCompositionMode(QPainter::CompositionMode_SourceOver);
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->fillPath(shape, withAlpha(base, m_settings.opacity));
     if (m_settings.rim > 0 && !w->isMaximized()) {
-        painter->fillRect(QRectF(0, 0, bar.width(), 1), withAlpha(Qt::white, (isDark(base) ? 0.16 : 0.70) * m_settings.rim));
+        painter->fillRect(QRectF(m_topLeft, 0, bar.width() - m_topLeft - m_topRight, 1), withAlpha(Qt::white, (isDark(base) ? 0.16 : 0.70) * m_settings.rim));
     }
     painter->restore();
 
