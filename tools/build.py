@@ -604,7 +604,8 @@ def tasks(cfg):
         tile(svg, prefix + "hover", r, *gaps, "Text", 0.16, rim=0.10 * rim)
         tile(svg, prefix + "focus", r, *gaps, "Text", 0.20, rim=0.20 * rim)
         tile(svg, prefix + "attention", r, *gaps, "NeutralText", 0.45)
-        tile(svg, prefix + "progress", r, *gaps, "Highlight", 0.40)
+        # The helper widget draws a progress bar on the icon instead.
+        tile(svg, prefix + "progress", r, *gaps, "Highlight", 0.0001)
     svg.newline()
     # The task manager makes a task as long as the panel is thick, plus these
     # margins times its "iconSpacing". One pixel lets that setting (see the
@@ -1295,6 +1296,14 @@ def main():
     gtk_theme(cfg, out)
     shutil.copytree(ROOT / "plasmoid", out / "plasma/plasmoids/org.glass2026.dock")
     shutil.copytree(ROOT / "helper", out / "plasma/plasmoids/org.glass2026.helper")
+    dock_ui = out / "plasma/plasmoids/org.glass2026.dock/contents/ui"
+    for name in ("WindowDots.qml", "AppProgress.qml"):
+        shutil.copy(ROOT / "helper/contents/ui" / name, dock_ui)
+    # Plasma's own task manager knows about badges and progress. Its library is
+    # not an importable module, but a qmldir file may name any library.
+    (dock_ui / "status").mkdir()
+    for library in sorted(Path("/usr").glob("lib*/**/qt6/plugins/plasma/applets/org.kde.plasma.taskmanager.so"))[:1]:
+        (dock_ui / "status/qmldir").write_text(f"plugin {library.stem} {library.parent}\n", encoding="utf-8")
     shutil.copytree(ROOT / "wallpapers", out / "wallpapers", ignore=shutil.ignore_patterns("*.py"))
     runtime_settings(cfg, out)
     print(f"Theme files written to {out}")

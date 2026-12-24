@@ -41,6 +41,17 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
     Plasmoid.constraintHints: Plasmoid.CanFillArea
 
+    // Knows the badge and progress an app has announced. Null where Plasma's
+    // task manager cannot be used, and then there is just nothing to show.
+    property Component statusType: null
+    function appStatus(parent: Item): QtObject {
+        if (!statusType) {
+            Qt.createComponent("AppStatus.qml").destroy();
+            statusType = Qt.createComponent("plasma.applet.org.kde.plasma.taskmanager", "SmartLauncherItem");
+        }
+        return statusType.status === Component.Ready ? statusType.createObject(parent) : null;
+    }
+
     TaskManager.VirtualDesktopInfo {
         id: desktopInfo
     }
@@ -111,6 +122,8 @@ PlasmoidItem {
 
                 readonly property var modelIndex: tasksModel.makeModelIndex(index)
                 readonly property bool running: model.IsWindow || model.IsGroupParent || false
+                readonly property int windows: model.IsGroupParent ? model.ChildCount : running ? 1 : 0
+                property QtObject status: null
                 readonly property real centre: root.sidePadding + (index + 0.5) * root.cell
                 // -1 .. 1 across the magnifier, 0 right under the pointer.
                 readonly property real offset: Math.max(-1, Math.min(1, (centre - root.pointer) / root.reach))
@@ -130,7 +143,8 @@ PlasmoidItem {
                 }
 
                 mainText: model.AppName || model.display || ""
-                subText: running && model.display !== mainText ? (model.display ?? "") : ""
+                subText: windows > 1 ? i18np("%1 window", "%1 windows", windows)
+                                     : running && model.display !== mainText ? (model.display ?? "") : ""
 
                 // A dock that slides in under a resting pointer only gets this.
                 onContainsMouseChanged: {
@@ -141,6 +155,13 @@ PlasmoidItem {
                         root.pointer = centre;
                     }
                     root.hovered = containsMouse;
+                }
+
+                Component.onCompleted: {
+                    status = root.appStatus(task);
+                    if (status) {
+                        status.launcherUrl = Qt.binding(() => task.model.LauncherUrlWithoutIcon);
+                    }
                 }
 
                 Accessible.role: Accessible.Button
@@ -156,6 +177,30 @@ PlasmoidItem {
                     source: task.model.decoration
                     opacity: task.model.IsMinimized ? 0.72 : 1
                     animated: false
+
+                    AppProgress {
+                        visible: task.status?.progressVisible ?? false
+                        percent: task.status?.progress ?? 0
+                    }
+
+                    // Unread messages and the like.
+                    Rectangle {
+                        visible: task.status?.countVisible ?? false
+                        anchors.right: parent.right
+                        width: Math.max(height, badge.implicitWidth + height * 0.5)
+                        height: Math.round(parent.height * 0.36)
+                        radius: height / 2
+                        color: Kirigami.Theme.highlightColor
+
+                        Text {
+                            id: badge
+                            readonly property int count: task.status?.count ?? 0
+                            anchors.centerIn: parent
+                            text: count > 999 ? "999+" : count
+                            color: Kirigami.Theme.highlightedTextColor
+                            font.pixelSize: Math.max(8, Math.round(parent.height * 0.68))
+                        }
+                    }
 
                     transform: Translate {
                         id: hop
@@ -185,18 +230,12 @@ PlasmoidItem {
                     }
                 }
 
-                // Open apps have a dot, the active one a short bar.
-                Rectangle {
-                    readonly property real longSide: task.model.IsActive ? 12 : 4
-                    visible: task.running
-                    radius: 2
-                    color: Kirigami.Theme.textColor
-                    opacity: task.model.IsActive ? 0.95 : 0.6
-                    width: root.vertical ? 4 : longSide
-                    height: root.vertical ? longSide : 4
-                    x: root.vertical ? (Plasmoid.location === PlasmaCore.Types.RightEdge ? parent.width - width - 3 : 3)
-                                     : (parent.width - width) / 2
-                    y: root.vertical ? (parent.height - height) / 2 : parent.height - height - 3
+                WindowDots {
+                    anchors.fill: parent
+                    count: task.windows
+                    active: task.model.IsActive || false
+                    vertical: root.vertical
+                    farSide: Plasmoid.location === PlasmaCore.Types.RightEdge
                 }
 
                 TapHandler {

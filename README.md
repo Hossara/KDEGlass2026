@@ -13,6 +13,8 @@ What you get:
 - window frames with rounded corners and three button styles
 - a Plasma style, light and dark colour schemes and global themes
 - three dock layouts, and an optional dock that magnifies icons under the pointer
+- dots under a dock icon for its open windows, a number from five on, and a bar
+  for downloads of apps that report their progress
 - matching GTK 3 and GTK 4 themes, and colours for libadwaita apps
 - a settings app with a preview
 - glass buttons and fields in KDE apps, and a floating sidebar in System Settings

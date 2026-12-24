@@ -62,6 +62,41 @@ PlasmoidItem {
         }
     }
 
+    // Shows how many windows an app has open, and the progress of its downloads.
+    // Plasma has both, but as a small arrow and as a tint behind the icon.
+    Component {
+        id: marks
+
+        Item {
+            id: mark
+
+            property var task: parent
+            readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
+            readonly property real iconSize: (vertical ? width : height) * 0.72
+
+            objectName: "glass2026-marks"
+            anchors.fill: parent
+
+            WindowDots {
+                anchors.fill: parent
+                count: mark.task.model.IsGroupParent ? mark.task.childCount : mark.task.model.IsWindow ? 1 : 0
+                active: mark.task.model.IsActive || false
+                vertical: mark.vertical
+                farSide: Plasmoid.location === PlasmaCore.Types.RightEdge
+            }
+            Item {
+                anchors.centerIn: parent
+                width: mark.iconSize
+                height: width
+
+                AppProgress {
+                    visible: mark.task.smartLauncherItem?.progressVisible ?? false
+                    percent: mark.task.smartLauncherItem?.progress ?? 0
+                }
+            }
+        }
+    }
+
     // Widgets and tasks come and go, so look again when a list changes.
     function watch(item: var): void {
         if (watched.indexOf(item) < 0) {
@@ -97,6 +132,12 @@ PlasmoidItem {
     function adjust(item: var, depth: int): void {
         if (Plasmoid.configuration.exactIcons && item.roundToIconSize === true) {
             item.roundToIconSize = false;
+        }
+        if ("smartLauncherItem" in item && "childCount" in item && !item.inPopup) {
+            if (!item.children.some(child => child.objectName === "glass2026-marks")) {
+                marks.createObject(item);
+            }
+            return;
         }
         // The row of tasks, and the outer items of a widget, which are filled later.
         if (depth < 5 || "stripeCount" in item) {
