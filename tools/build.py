@@ -1352,10 +1352,7 @@ def main():
         (dock_ui / "status/qmldir").write_text(f"module org.moshajar.status\nplugin {library.stem}\n", encoding="utf-8")
         (dock_ui / "status" / f"lib{library.name}").symlink_to(library)
     shutil.copytree(ROOT / "wallpapers", out / "wallpapers", ignore=shutil.ignore_patterns("*.py"))
-    for name, folder in (("moshajar", "scalable"), ("moshajar-settings", "scalable"), ("moshajar-symbolic", "symbolic")):
-        target = out / "icons/hicolor" / folder / "apps"
-        target.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / f"icons/{name}.svg", target)
+    shutil.copytree(ROOT / "icons", out / "icons", dirs_exist_ok=True)
     runtime_settings(cfg, out)
     print(f"Theme files written to {out}")
 

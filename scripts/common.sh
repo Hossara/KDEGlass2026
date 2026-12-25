@@ -30,8 +30,7 @@ OWNED=(
     moshajar/MoshajarLightFiles.colors
     moshajar/MoshajarDarkFiles.colors
     wallpapers/Moshajar
-    icons/hicolor/scalable/apps/moshajar.svg
-    icons/hicolor/scalable/apps/moshajar-settings.svg
+    icons/hicolor/{16x16,22x22,24x24,32x32,48x48,64x64,128x128,256x256,512x512}/apps/moshajar{,-settings}.png
     icons/hicolor/symbolic/apps/moshajar-symbolic.svg
 )
 

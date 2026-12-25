@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+<!-- SPDX-FileCopyrightText: 2026 Moshajar contributors -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<style type="text/css" id="current-color-scheme">.ColorScheme-Text { color: #232629; }</style>
+<path class="ColorScheme-Text" fill="currentColor" d="M5 2H9.1A0.9 0.9 0 0 1 10 2.9V9.1A0.9 0.9 0 0 1 9.1 10H2.9A0.9 0.9 0 0 1 2 9.1V5A3 3 0 0 1 5 2ZM12.9 2H17A3 3 0 0 1 20 5V9.1A0.9 0.9 0 0 1 19.1 10H12.9A0.9 0.9 0 0 1 12 9.1V2.9A0.9 0.9 0 0 1 12.9 2ZM12.9 12H19.1A0.9 0.9 0 0 1 20 12.9V17A3 3 0 0 1 17 20H12.9A0.9 0.9 0 0 1 12 19.1V12.9A0.9 0.9 0 0 1 12.9 12ZM2.9 12H9.1A0.9 0.9 0 0 1 10 12.9V19.1A0.9 0.9 0 0 1 9.1 20H5A3 3 0 0 1 2 17V12.9A0.9 0.9 0 0 1 2.9 12Z"/>
+</svg>
