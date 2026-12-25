@@ -29,6 +29,8 @@
 
 ## Guard Policy
 
+Mode: strict
+
 ## Deployment
 
 <!-- Project-specific specialisation. -->

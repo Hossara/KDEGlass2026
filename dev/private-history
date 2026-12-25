@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Keeps the private part of the AI-DLC records out of git, but not lost.
+
+Usage: private-history sync | check | where
+
+AI-DLC writes the audit trail, raw requests, answers and stage diaries next to
+the public documents of each piece of work. Those files are git-ignored. "sync"
+copies them to and from a private folder outside the repository: missing or
+older files are brought back, changed ones are saved. If a file changed on both
+sides, the repository's copy stays and the other one is kept beside it in the
+private folder. "check" fails if git tracks a private file or if the public
+records contain an email address. "where" prints the private folder.
+
+The private folder is $MOSHAJAR_PRIVATE_DIR, or private-history in the shared
+files of a Claude project, or ~/.local/share/moshajar-private.
+"""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(os.environ.get("MOSHAJAR_ROOT") or Path(__file__).resolve().parent.parent)
+SPACES = ROOT / "aidlc" / "spaces"
+PROJECT_FILES = Path("/mnt/project-files")
+# Below aidlc/spaces/. The same list is in .gitignore.
+PRIVATE = re.compile(r"[^/]+/intents/(audit/.+|[^/]+/(audit/.+|project-description\.json|(.+/)?([^/]*-questions|memory)\.md))")
+EMAIL = re.compile(rb"[\w.+-]+@[\w-]+\.[a-z]{2,}", re.I)
+
+
+def store():
+    if os.environ.get("MOSHAJAR_PRIVATE_DIR"):
+        return Path(os.environ["MOSHAJAR_PRIVATE_DIR"])
+    if PROJECT_FILES.is_dir():
+        return PROJECT_FILES / "private-history"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "moshajar-private"
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True).stdout
+
+
+def private_files(folder):
+    found = {}
+    for path in folder.rglob("*") if folder.is_dir() else ():
+        name = path.relative_to(folder).as_posix()
+        if PRIVATE.fullmatch(name) and ".aidlc-" not in name and path.is_file() and not path.is_symlink():
+            found[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return found
+
+
+def copy(source, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    new = target.with_name(target.name + ".new")
+    shutil.copyfile(source, new)
+    os.replace(new, target)
+
+
+def wanted_here(name):
+    """Only for work this branch has: its folder comes from git."""
+    parts = name.split("/")
+    return parts[2] == "audit" or (SPACES / "/".join(parts[:3]) / "aidlc-state.md").is_file()
+
+
+def sync():
+    saved = store() / "aidlc"
+    # What both sides had after the last run in this clone.
+    memory = Path(git("rev-parse", "--path-format=absolute", "--git-dir").strip()) / "moshajar-private.json"
+    try:
+        last = json.loads(memory.read_text())
+    except (OSError, ValueError):
+        last = {}
+    here, there = private_files(SPACES), private_files(saved)
+    for name in sorted(here.keys() | there.keys()):
+        ours, theirs = here.get(name), there.get(name)
+        if ours is None:
+            if not wanted_here(name):
+                continue
+            copy(saved / name, SPACES / name)
+            ours = theirs
+        elif theirs is None or theirs == last.get(name):
+            if ours != theirs:
+                copy(SPACES / name, saved / name)
+        elif ours == last.get(name):
+            copy(saved / name, SPACES / name)
+            ours = theirs
+        elif ours != theirs:
+            copy(saved / name, store() / "conflicts" / f"{name}.{theirs[:8]}")
+            copy(SPACES / name, saved / name)
+            print(f"{name} was changed in two places; the other version is in {store() / 'conflicts'}", file=sys.stderr)
+        last[name] = ours
+    memory.write_text(json.dumps(last, indent=1))
+
+
+def check():
+    problems = []
+    for name in git("ls-files", "-z", "aidlc").split("\0"):
+        inside = name.removeprefix("aidlc/spaces/")
+        path = ROOT / name
+        if PRIVATE.fullmatch(inside):
+            problems.append(f"{name} is private, but git tracks it: git rm --cached {name}")
+        elif name and path.is_file() and EMAIL.search(path.read_bytes()):
+            problems.append(f"{name} contains an email address")
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        sys.exit(2)  # Claude Code stops the push at 2
+
+
+def main():
+    if sys.argv[1:] == ["sync"]:
+        sync()
+    elif sys.argv[1:] == ["check"]:
+        check()
+    elif sys.argv[1:] == ["where"]:
+        print(store())
+    else:
+        sys.exit(__doc__)
+
+
+main()

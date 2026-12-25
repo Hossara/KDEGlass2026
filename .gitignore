@@ -31,3 +31,10 @@ aidlc/diagnostics/
 .aidlc/base-source-listing.tsv
 .claude/settings.local.json
 # END AI-DLC:gitignore
+
+# The private part of the AI-DLC records, kept by dev/private-history
+aidlc/spaces/*/intents/audit/
+aidlc/spaces/*/intents/*/audit/
+aidlc/spaces/*/intents/*/project-description.json
+aidlc/spaces/*/intents/*/**/*-questions.md
+aidlc/spaces/*/intents/*/**/memory.md
