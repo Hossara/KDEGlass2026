@@ -198,7 +198,7 @@ Item {
         running: slide.running && root.sizeTo > root.sizeFrom
     }
     readonly property real lead: clock.running
-        ? Math.min(0.2, Math.PI * Math.sqrt(Math.max(0, progress * (1 - progress))) * clock.frameTime * 1000 / duration) : 0
+        ? Math.min(0.2, 1 - progress, 2 * Math.sqrt(Math.max(0, 1 - progress)) * Math.max(clock.frameTime * 1000, 16) / duration) : 0
     Scale {
         id: ahead
         readonly property real startMoves: Math.max(0, root.backFrom - root.backTo) * root.lead
@@ -404,7 +404,8 @@ Item {
         from: 0
         to: 1
         duration: root.duration
-        easing.type: Easing.InOutSine
+        // A new app shows at once and comes to rest softly.
+        easing.type: root.sizeTo > root.sizeFrom ? Easing.OutQuad : Easing.InOutSine
         onFinished: root.check()
     }
 
@@ -594,7 +595,7 @@ Item {
             function show(): void {
                 if (item && !ended) {
                     item.scale = 0.3 + 0.7 * amount;
-                    item.opacity = amount;
+                    item.opacity = Math.min(1, amount * 1.6);
                 }
             }
             function start(): void {
@@ -640,7 +641,7 @@ Item {
                 property: "amount"
                 to: puff.gap && !puff.kept ? 0 : 1
                 duration: root.duration
-                easing.type: puff.gap ? Easing.OutSine : Easing.InOutSine
+                easing.type: puff.gap && !puff.kept ? Easing.OutSine : Easing.OutCubic
                 onFinished: {
                     if (puff.kept) {
                         return;
@@ -669,7 +670,7 @@ Item {
             roundToIconSize: false
             animated: false
             scale: 0.3 + 0.7 * (puff?.amount ?? 0)
-            opacity: puff?.amount ?? 0
+            opacity: Math.min(1, (puff?.amount ?? 0) * (puff?.kept ? 1.6 : 1))
         }
     }
 }
