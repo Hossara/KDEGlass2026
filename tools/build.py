@@ -519,9 +519,11 @@ def controls(cfg):
     frame(svg, "mask-normal", r, "#000000", 1)
     frame(svg, "shadow", r, "#000000", 0.0001)
     svg.newline()
-    for prefix in ("normal", "hover", "pressed", "focus", "toolbutton-hover", "toolbutton-pressed",
-                   "toolbutton-focus"):
-        svg.margins(prefix + "-", "margin", pad)
+    # Text needs more room at the round ends than above and below.
+    for prefix in ("normal", "hover", "pressed", "focus"):
+        svg.margins(prefix + "-", "margin", pad, 12)
+    for prefix in ("toolbutton-hover", "toolbutton-pressed", "toolbutton-focus"):
+        svg.margins(prefix + "-", "margin", pad, 9)
     svg.margins("shadow-", "margin", 0.001)
     svg.hint("hint-stretch-borders")
     files["widgets/button.svg"] = svg
@@ -532,7 +534,7 @@ def controls(cfg):
     frame(svg, "focus", r, "Highlight", 0.0001, edge=0.95, edge_fill="Highlight")
     frame(svg, "focusframe", r, "Highlight", 0.0001, edge=0.95, edge_fill="Highlight")
     svg.newline()
-    svg.margins("base-", "margin", 6)
+    svg.margins("base-", "margin", 6, 12)
     for prefix in ("hover-", "focus-"):
         svg.margins(prefix, "margin", 0.001)
     svg.margins("focusframe-", "margin", 2)
@@ -574,6 +576,7 @@ def controls(cfg):
     svg = Svg()
     for prefix in ("north-", "south-", "west-", "east-", ""):
         tile(svg, prefix + "active-tab", 9, 0, 3, "Text", 0.20)
+        svg.margins(prefix + "active-tab-", "margin", 12, 15)
     svg.hint("hint-stretch-borders")
     files["widgets/tabbar.svg"] = svg
 
@@ -1177,6 +1180,9 @@ entry, entry:backdrop, spinbutton:not(.vertical), spinbutton:not(.vertical):back
     border-radius: {r}px;
     box-shadow: none;
 }}
+button.text-button {{ padding: 5px 14px; }}
+button.image-button.text-button, button.image-text-button {{ padding: 5px 14px 5px 11px; }}
+entry {{ padding: 0 11px; min-height: 32px; }}
 entry:disabled, entry:disabled:backdrop, spinbutton:not(.vertical):disabled {{ background: rgba({ink},0.02); color: alpha(@glass_dim, 0.8); }}
 spinbutton entry, spinbutton entry:backdrop, spinbutton > text {{ background: none; border: none; }}
 
@@ -1317,14 +1323,17 @@ def main():
     shutil.copytree(ROOT / "plasmoid", out / "plasma/plasmoids/org.glass2026.dock")
     shutil.copytree(ROOT / "helper", out / "plasma/plasmoids/org.glass2026.helper")
     shutil.copytree(ROOT / "launcher", out / "plasma/plasmoids/org.glass2026.launcher")
+    shutil.copytree(ROOT / "motion", out / "kwin/effects/glass2026_motion")
     dock_ui = out / "plasma/plasmoids/org.glass2026.dock/contents/ui"
     for name in ("WindowDots.qml", "AppProgress.qml"):
         shutil.copy(ROOT / "helper/contents/ui" / name, dock_ui)
     # Plasma's own task manager knows about badges and progress. Its library is
-    # not an importable module, but a qmldir file may name any library.
+    # not an importable module, but a qmldir file loads it.
     (dock_ui / "status").mkdir()
     for library in sorted(Path("/usr").glob("lib*/**/qt6/plugins/plasma/applets/org.kde.plasma.taskmanager.so"))[:1]:
-        (dock_ui / "status/qmldir").write_text(f"plugin {library.stem} {library.parent}\n", encoding="utf-8")
+        # Qt only takes a library from the same folder, with this prefix.
+        (dock_ui / "status/qmldir").write_text(f"module org.glass2026.status\nplugin {library.stem}\n", encoding="utf-8")
+        (dock_ui / "status" / f"lib{library.name}").symlink_to(library)
     shutil.copytree(ROOT / "wallpapers", out / "wallpapers", ignore=shutil.ignore_patterns("*.py"))
     runtime_settings(cfg, out)
     print(f"Theme files written to {out}")

@@ -46,6 +46,18 @@ class BuildTest(unittest.TestCase):
         self.check(*(f"{key}={low}" for key, (low, _) in theme.RANGES.items()))
         self.check(*(f"{key}={high}" for key, (_, high) in theme.RANGES.items()))
 
+    def test_every_part_is_owned(self):
+        """What the installer copies has to be removed again by the uninstaller."""
+        self.check()
+        owned = (ROOT / "scripts/common.sh").read_text().split("OWNED=(")[1].split(")")[0].split()
+        motion = "kwin/effects/glass2026_motion"
+        self.assertIn(motion, owned)
+        self.assertTrue(json.loads((self.out / motion / "metadata.json").read_text())["KPlugin"]["EnabledByDefault"])
+        self.assertTrue((self.out / motion / "contents/code/main.js").exists())
+        for part in ("plasma/plasmoids", "kwin/effects"):
+            for folder in (self.out / part).iterdir():
+                self.assertIn(f"{part}/{folder.name}", owned)
+
     def test_every_choice(self):
         for key, values in theme.CHOICES.items():
             for value in values:

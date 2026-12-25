@@ -95,6 +95,14 @@ PlasmoidItem {
             readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
             readonly property real iconSize: (vertical ? width : height) * 0.72
 
+            // Which app this is. Still known when the task is being removed.
+            property string appId
+            property string url
+            readonly property string currentAppId: task.model?.AppId ?? ""
+            readonly property string currentUrl: String(task.model?.LauncherUrlWithoutIcon ?? "")
+            onCurrentAppIdChanged: if (currentAppId !== "") appId = currentAppId
+            onCurrentUrlChanged: if (currentUrl !== "") url = currentUrl
+
             objectName: "glass2026-marks"
             anchors.fill: parent
 
@@ -115,6 +123,22 @@ PlasmoidItem {
                     percent: mark.task.smartLauncherItem?.progress ?? 0
                 }
             }
+        }
+    }
+
+    Component {
+        id: motionType
+        TaskMotion {
+            vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
+        }
+    }
+
+    // App icons come and go smoothly. New ones are ready before they are drawn.
+    function animateTasks(list: Item): void {
+        const repeater = list.children.find(child => "itemAt" in child && "count" in child);
+        if (repeater && !root.children.some(child => child.objectName === "glass2026-motion" && child.list === list)) {
+            repeater.itemAdded.connect((index, item) => adjust(item, 5)); // before the motion starts
+            motionType.createObject(root, {list: list, repeater: repeater});
         }
     }
 
@@ -142,6 +166,8 @@ PlasmoidItem {
         const area = container.parent.parent;
         if (Plasmoid.location === PlasmaCore.Types.TopEdge && !frame?.floating && "marginHighlightSvg" in area) {
             area.anchors.leftMargin = area.anchors.rightMargin = 10;
+            // Room for the highlights of two widgets next to each other.
+            container.parent.columnSpacing = 14;
         }
         for (const other of container.parent.children) {
             if (other !== container && other.applet) {
@@ -158,6 +184,9 @@ PlasmoidItem {
             if (!item.children.some(child => child.objectName === "glass2026-marks")) {
                 marks.createObject(item);
             }
+        }
+        if ("stripeCount" in item && "animationsRunning" in item) {
+            animateTasks(item);
         }
         // The row of tasks, and the outer items of a widget, which are filled later.
         if (depth < 5 || "stripeCount" in item) {

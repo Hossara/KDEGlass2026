@@ -12,10 +12,12 @@ What you get:
 - a KWin effect that blurs and bends what is behind panels, popups and title bars
 - window frames with rounded corners and three button styles
 - a Plasma style, light and dark colour schemes and global themes
-- a full-screen app launcher that stays ready in memory, with search as you type
+- a full-screen app launcher that stays ready in memory, with search as you type,
+  and fades and zooms in and out
 - three dock layouts, and an optional dock that magnifies icons under the pointer
 - dots under a dock icon for its open windows, a number from five on, and a bar
   for downloads of apps that report their progress
+- app icons that grow into the dock and shrink away as apps open and close
 - matching GTK 3 and GTK 4 themes, and colours for libadwaita apps
 - a settings app with a preview
 - glass buttons and fields in KDE apps, and a floating sidebar in System Settings

@@ -3,6 +3,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Effects
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.extras as PlasmaExtras
 import org.kde.plasma.private.kicker as Kicker
@@ -21,6 +22,7 @@ Kicker.DashboardWindow {
     readonly property string query: field.text.trim()
     readonly property var results: query !== "" && runner.count > 0 ? runner.modelForRow(0) : null
 
+    title: "Glass 2026 Launcher" // the effect in motion/ knows the window by this name
     backgroundColor: "transparent"
     keyEventProxy: field
 
@@ -32,12 +34,22 @@ Kicker.DashboardWindow {
             field.clear();
             grid.positionViewAtBeginning();
             grid.currentIndex = -1;
+            arrive.stop();
+            page.zoom = Kirigami.Units.longDuration > 1 ? 1.08 : 1;
+            page.waiting = true;
             showFullScreen();
             requestActivate();
             field.forceActiveFocus();
         } else {
             menu.close();
-            hide(); // KWin fades windows in and out
+            hide(); // KWin fades it out
+        }
+    }
+    // The first picture can take a moment, so the zoom starts after it.
+    onFrameSwapped: {
+        if (page.waiting) {
+            page.waiting = false;
+            arrive.start();
         }
     }
     onActiveChanged: {
@@ -64,6 +76,18 @@ Kicker.DashboardWindow {
     mainItem: Item {
         id: page
 
+        property real zoom: 1
+        property bool waiting: false
+
+        NumberAnimation {
+            id: arrive
+            target: page
+            property: "zoom"
+            to: 1
+            duration: Kirigami.Units.longDuration * 1.6
+            easing.type: Easing.OutCubic
+        }
+
         anchors.fill: parent
         Kirigami.Theme.colorSet: Kirigami.Theme.Window
         Kirigami.Theme.inherit: false
@@ -87,6 +111,7 @@ Kicker.DashboardWindow {
             width: Math.min(parent.width - 80, 460)
             height: 48
             radius: height / 2
+            scale: page.zoom
             color: Qt.alpha(Kirigami.Theme.textColor, 0.10)
             border.width: 1
             border.color: Qt.alpha(Kirigami.Theme.textColor, field.text !== "" ? 0.34 : 0.20)
@@ -208,106 +233,178 @@ Kicker.DashboardWindow {
             }
         }
 
-        GridView {
-            id: grid
+        // Shows whole rows only. What scrolls past the edges fades out.
+        Item {
+            id: view
 
-            readonly property int columns: Math.max(1, Math.floor(width / cellWidth))
-            readonly property int iconSize: page.height < 900 ? 64 : 80
+            readonly property int fade: Math.round(grid.iconSize * 0.2)
+            readonly property real room: page.height * 0.96 - y - 2 * fade
+            readonly property int rows: Math.max(1, Math.floor(room / (grid.iconSize * 1.95)))
 
             anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: pill.bottom
-            anchors.topMargin: Math.round(parent.height * 0.05)
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: Math.round(parent.height * 0.05)
-            width: Math.max(1, Math.min(9, Math.floor(parent.width * 0.86 / cellWidth))) * cellWidth
-            cellWidth: Math.round(iconSize * 2.05)
-            cellHeight: Math.round(iconSize * 1.95)
+            y: Math.round(pill.y + pill.height + page.height * 0.045) - fade
+            width: grid.width
+            height: rows * grid.cellHeight + 2 * fade
+            scale: page.zoom
 
-            model: root.results ?? (root.query === "" ? root.apps : null)
-            clip: true
-            cacheBuffer: Math.max(0, height)
-            reuseItems: true
-            boundsBehavior: Flickable.StopAtBounds
-            currentIndex: -1
-            highlightFollowsCurrentItem: true
-            highlightMoveDuration: 0
-            keyNavigationEnabled: false
-            onModelChanged: currentIndex = root.query === "" ? -1 : 0
-            onCountChanged: {
-                if (root.query !== "" && currentIndex < 0 && count > 0) {
-                    currentIndex = 0; // Return opens the best match
-                }
+            layer.enabled: grid.contentHeight > grid.height
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: edges
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1
             }
 
-            Kirigami.WheelHandler {
-                target: grid
-            }
+            GridView {
+                id: grid
 
-            delegate: Item {
-                id: app
+                readonly property int columns: Math.max(1, Math.floor(width / cellWidth))
+                readonly property int iconSize: page.height < 900 ? 64 : 80
 
-                required property int index
-                required property var model
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: view.fade
+                height: parent.height - 2 * view.fade
+                width: Math.max(1, Math.min(9, Math.floor(page.width * 0.86 / cellWidth))) * cellWidth
+                cellWidth: Math.round(iconSize * 2.05)
+                cellHeight: Math.floor(Math.max(iconSize * 1.95, Math.min(iconSize * 2.4, view.room / view.rows)))
+                displayMarginBeginning: view.fade
+                displayMarginEnd: view.fade
+                snapMode: GridView.SnapToRow
 
-                width: grid.cellWidth
-                height: grid.cellHeight
-
-                Accessible.role: Accessible.Button
-                Accessible.name: model.display
-
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: 4
-                    radius: 18
-                    color: Kirigami.Theme.textColor
-                    opacity: app.GridView.isCurrentItem ? 0.16 : hover.hovered ? 0.09 : 0
+                model: root.results ?? (root.query === "" ? root.apps : null)
+                cacheBuffer: Math.max(0, height)
+                reuseItems: true
+                boundsBehavior: Flickable.StopAtBounds
+                currentIndex: -1
+                highlightFollowsCurrentItem: true
+                highlightMoveDuration: 0
+                keyNavigationEnabled: false
+                onModelChanged: currentIndex = root.query === "" ? -1 : 0
+                onCountChanged: {
+                    if (root.query !== "" && currentIndex < 0 && count > 0) {
+                        currentIndex = 0; // Return opens the best match
+                    }
                 }
 
-                Kirigami.Icon {
-                    id: icon
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: Math.round(grid.iconSize * 0.22)
-                    width: grid.iconSize
-                    height: width
-                    roundToIconSize: false
-                    animated: false
-                    source: app.model.decoration
-                    scale: tap.pressed ? 0.92 : 1
+                Kirigami.WheelHandler {
+                    target: grid
+                    verticalStepSize: grid.cellHeight / 3 // a notch is three steps
+                }
+                // A touchpad can stop anywhere: go on to the nearest row.
+                onContentYChanged: rest.restart()
+                Timer {
+                    id: rest
+                    interval: 180
+                    onTriggered: {
+                        const row = Math.round((grid.contentY - grid.originY) / grid.cellHeight);
+                        const end = grid.originY + Math.max(0, grid.contentHeight - grid.height);
+                        const to = Math.min(end, grid.originY + row * grid.cellHeight);
+                        if (!grid.moving && Math.abs(to - grid.contentY) > 0.5) {
+                            settle.to = to;
+                            settle.restart();
+                        }
+                    }
+                }
+                NumberAnimation {
+                    id: settle
+                    target: grid
+                    property: "contentY"
+                    duration: Kirigami.Units.longDuration
+                    easing.type: Easing.OutCubic
                 }
 
-                Text {
-                    anchors.top: icon.bottom
-                    anchors.topMargin: 8
-                    x: 12
-                    width: parent.width - 24
-                    text: app.model.display
-                    textFormat: Text.PlainText
-                    color: Kirigami.Theme.textColor
-                    font: Kirigami.Theme.defaultFont
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 2
-                }
+                delegate: Item {
+                    id: app
 
-                HoverHandler {
-                    id: hover
-                }
-                TapHandler {
-                    id: tap
-                    onTapped: root.launch(app.index)
-                }
-                TapHandler {
-                    acceptedButtons: Qt.RightButton
-                    onTapped: menu.show(app, app.index, app.model)
+                    required property int index
+                    required property var model
+
+                    width: grid.cellWidth
+                    height: grid.cellHeight
+
+                    Accessible.role: Accessible.Button
+                    Accessible.name: model.display
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        radius: 18
+                        color: Kirigami.Theme.textColor
+                        opacity: app.GridView.isCurrentItem ? 0.16 : hover.hovered ? 0.09 : 0
+                    }
+
+                    Kirigami.Icon {
+                        id: icon
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: Math.round(grid.iconSize * 0.22)
+                        width: grid.iconSize
+                        height: width
+                        roundToIconSize: false
+                        animated: false
+                        source: app.model.decoration
+                        scale: tap.pressed ? 0.92 : 1
+                    }
+
+                    Text {
+                        anchors.top: icon.bottom
+                        anchors.topMargin: 8
+                        x: 12
+                        width: parent.width - 24
+                        text: app.model.display
+                        textFormat: Text.PlainText
+                        color: Kirigami.Theme.textColor
+                        font: Kirigami.Theme.defaultFont
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                    }
+
+                    HoverHandler {
+                        id: hover
+                    }
+                    TapHandler {
+                        id: tap
+                        onTapped: root.launch(app.index)
+                    }
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: menu.show(app, app.index, app.model)
+                    }
                 }
             }
         }
 
+        Rectangle {
+            id: edges
+            width: view.width
+            height: view.height
+            visible: false
+            layer.enabled: view.layer.enabled
+            gradient: Gradient {
+                GradientStop { position: 0; color: "transparent" }
+                GradientStop { position: view.fade / view.height; color: "white" }
+                GradientStop { position: 1 - view.fade / view.height; color: "white" }
+                GradientStop { position: 1; color: "transparent" }
+            }
+        }
+
+        // Where in the list this is, when there is more than fits.
+        Rectangle {
+            anchors.right: parent.right
+            anchors.rightMargin: 14
+            y: view.y + view.fade + (grid.height - height) * grid.visibleArea.yPosition / Math.max(0.001, 1 - grid.visibleArea.heightRatio)
+            visible: grid.contentHeight > grid.height
+            width: 5
+            height: Math.max(40, grid.height * grid.visibleArea.heightRatio)
+            radius: 2.5
+            color: Kirigami.Theme.textColor
+            opacity: 0.25
+        }
+
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: grid.top
-            anchors.topMargin: 40
+            y: view.y + view.fade + 40
             visible: root.query !== "" && grid.count === 0 && !root.runner.querying
             text: i18nd("plasma_applet_org.kde.plasma.kickoff", "No matches")
             color: Kirigami.Theme.textColor

@@ -46,7 +46,16 @@ PlasmoidItem {
     property Component statusType: null
     function appStatus(parent: Item): QtObject {
         if (!statusType) {
-            Qt.createComponent("AppStatus.qml").destroy();
+            // Once the library is loaded, the import only fails for not being a module.
+            const status = Qt.createComponent("AppStatus.qml");
+            const loaded = status.status === Component.Ready || status.errorString().indexOf("does not implement") >= 0;
+            status.destroy();
+            // Plasma remembers a module it has looked for in vain, or without having
+            // seen its files, and would then show an empty task manager.
+            const file = "qrc:/qt/qml/plasma/applet/org/kde/plasma/taskmanager/TaskList.qml";
+            if (!loaded || Qt.createComponent(file).status !== Component.Ready) {
+                return null;
+            }
             statusType = Qt.createComponent("plasma.applet.org.kde.plasma.taskmanager", "SmartLauncherItem");
         }
         return statusType.status === Component.Ready ? statusType.createObject(parent) : null;
@@ -92,7 +101,23 @@ PlasmoidItem {
     fullRepresentation: Item {
         id: strip
 
-        readonly property real length: repeater.count * root.cell + 2 * root.sidePadding
+        // Icons come and go smoothly, but not while the panel is being built.
+        property bool armed: false
+        property real shown: repeater.count
+        readonly property real length: 2 * Math.round(shown * root.cell / 2) + 2 * root.sidePadding
+        property var gone: ({url: "", at: 0, index: -9, grown: 1, ghost: null})
+        Behavior on shown {
+            enabled: strip.armed
+            NumberAnimation {
+                duration: Kirigami.Units.longDuration * 1.3
+                easing.type: Easing.InOutSine
+            }
+        }
+        Timer {
+            interval: 3000
+            running: true
+            onTriggered: strip.armed = true
+        }
         implicitWidth: root.vertical ? root.thickness : length
         implicitHeight: root.vertical ? length : root.thickness
         Layout.minimumWidth: root.vertical ? 0 : length
@@ -110,9 +135,58 @@ PlasmoidItem {
             }
         }
 
+        // The icon of an app that is gone.
+        Component {
+            id: ghost
+            Item {
+                id: leaving
+                property alias source: last.source
+                property real grown: 1
+                Kirigami.Icon {
+                    id: last
+                    anchors.centerIn: parent
+                    width: root.iconSize
+                    height: width
+                    roundToIconSize: false
+                    animated: false
+                    scale: 0.3 + 0.7 * leaving.grown
+                    opacity: leaving.grown
+                }
+                NumberAnimation {
+                    target: leaving
+                    property: "grown"
+                    to: 0
+                    running: true
+                    duration: Kirigami.Units.longDuration
+                    onFinished: leaving.destroy()
+                }
+            }
+        }
+
         Repeater {
             id: repeater
             model: tasksModel
+            onItemRemoved: (index, item) => {
+                const gone = {url: item.url, at: Date.now(), index: index, grown: item.grown, ghost: null};
+                strip.gone = gone;
+                let replaced = false;
+                for (let i = 0; i < count; ++i) {
+                    const other = itemAt(i);
+                    if (other && other !== item && other.takesPlaceOf(gone, i)) {
+                        other.goOn(gone.grown);
+                        replaced = true;
+                    }
+                }
+                if (strip.armed && !replaced) {
+                    // The item itself has already lost its place.
+                    const start = root.sidePadding + index * root.cell;
+                    gone.ghost = ghost.createObject(strip, {
+                        source: item.picture, grown: gone.grown,
+                        x: root.vertical ? 0 : start, y: root.vertical ? start : 0,
+                        width: item.width, height: item.height
+                    });
+                }
+            }
 
             delegate: PlasmaCore.ToolTipArea {
                 id: task
@@ -122,9 +196,43 @@ PlasmoidItem {
 
                 readonly property var modelIndex: tasksModel.makeModelIndex(index)
                 readonly property bool running: model.IsWindow || model.IsGroupParent || false
+                readonly property string url: String(model.LauncherUrlWithoutIcon ?? "")
                 readonly property int windows: model.IsGroupParent ? model.ChildCount : running ? 1 : 0
                 property QtObject status: null
-                readonly property real centre: root.sidePadding + (index + 0.5) * root.cell
+                readonly property var picture: model.decoration
+                readonly property real born: Date.now()
+                property bool placed: false
+                property real slot: index
+                property real grown: 1
+                readonly property real centre: root.sidePadding + (slot + 0.5) * root.cell
+                Behavior on slot {
+                    enabled: strip.armed && task.placed
+                    NumberAnimation {
+                        duration: Kirigami.Units.longDuration * 1.3
+                        easing.type: Easing.InOutSine
+                    }
+                }
+                // A pinned app that starts is a new task in place of the old one, and so
+                // is the window of an app that was starting. The default file manager even has another name, so the moment counts too.
+                function takesPlaceOf(gone: var, at: int): bool {
+                    const apart = Math.abs(born - gone.at);
+                    return (url === gone.url && apart < 400) || (Math.abs(at - gone.index) < 2 && apart < 60);
+                }
+                function goOn(from: real): void {
+                    grow.stop();
+                    grown = from;
+                    if (from < 1) {
+                        grow.start();
+                    }
+                }
+                NumberAnimation {
+                    id: grow
+                    target: task
+                    property: "grown"
+                    to: 1
+                    duration: Kirigami.Units.longDuration * 1.3
+                    easing.type: Easing.InOutSine
+                }
                 // -1 .. 1 across the magnifier, 0 right under the pointer.
                 readonly property real offset: Math.max(-1, Math.min(1, (centre - root.pointer) / root.reach))
                 readonly property real lift: root.open * (0.5 + 0.5 * Math.cos(Math.PI * offset))
@@ -133,8 +241,8 @@ PlasmoidItem {
 
                 width: root.vertical ? root.thickness : root.cell
                 height: root.vertical ? root.cell : root.thickness
-                x: root.vertical ? 0 : root.sidePadding + index * root.cell
-                y: root.vertical ? root.sidePadding + index * root.cell : 0
+                x: root.vertical ? 0 : root.sidePadding + slot * root.cell
+                y: root.vertical ? root.sidePadding + slot * root.cell : 0
                 z: lift
 
                 transform: Translate {
@@ -158,6 +266,12 @@ PlasmoidItem {
                 }
 
                 Component.onCompleted: {
+                    if (strip.armed) {
+                        const gone = takesPlaceOf(strip.gone, index) ? strip.gone : null;
+                        goOn(gone?.ghost?.grown ?? gone?.grown ?? 0);
+                        gone?.ghost?.destroy();
+                    }
+                    Qt.callLater(() => placed = true);
                     status = root.appStatus(task);
                     if (status) {
                         status.launcherUrl = Qt.binding(() => task.model.LauncherUrlWithoutIcon);
@@ -173,9 +287,9 @@ PlasmoidItem {
                     // Rendered at the largest size, so it stays sharp when magnified.
                     width: Math.round(root.largest)
                     height: width
-                    scale: (1 + (root.zoom - 1) * task.lift) / root.zoom * (tap.pressed ? 0.92 : 1)
+                    scale: (1 + (root.zoom - 1) * task.lift) / root.zoom * (tap.pressed ? 0.92 : 1) * (0.3 + 0.7 * task.grown)
                     source: task.model.decoration
-                    opacity: task.model.IsMinimized ? 0.72 : 1
+                    opacity: (task.model.IsMinimized ? 0.72 : 1) * task.grown
                     animated: false
 
                     AppProgress {

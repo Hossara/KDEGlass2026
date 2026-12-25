@@ -9,6 +9,8 @@
 
 #include "sidebar.h"
 
+#include <QEvent>
+#include <QLayout>
 #include <QPainter>
 #include <QPainterPath>
 #include <QProxyStyle>
@@ -19,11 +21,60 @@
 #include <algorithm>
 #include <memory>
 
+namespace
+{
+/// Room between the round ends of a control and what is in it, on top of Breeze's.
+constexpr int FieldPadding = 5;
+constexpr int ButtonPadding = 6;
+constexpr int ToolPadding = 4;
+
+/// The path in Dolphin and the file dialogs starts right at the outline of its field.
+class PathPadding : public QObject
+{
+public:
+    explicit PathPadding(QWidget *navigator)
+        : QObject(navigator)
+        , m_navigator(navigator)
+    {
+        // The text field for typing a path has its own outline and fills all of it.
+        const auto children = navigator->findChildren<QWidget *>(Qt::FindDirectChildrenOnly);
+        for (QWidget *child : children) {
+            if (child->inherits("KUrlComboBox")) {
+                child->installEventFilter(this);
+                m_editable = !child->isHidden();
+            }
+        }
+        update();
+    }
+
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type() == QEvent::ShowToParent || event->type() == QEvent::HideToParent) {
+            m_editable = event->type() == QEvent::ShowToParent;
+            update();
+        }
+        return false;
+    }
+
+private:
+    void update()
+    {
+        if (QLayout *layout = m_navigator->layout()) {
+            const int padding = m_editable ? 0 : 8;
+            layout->setContentsMargins(padding, 0, padding / 2, 0);
+        }
+    }
+
+    QWidget *const m_navigator;
+    bool m_editable = false;
+};
+}
+
 /**
  * KDE's Breeze style with glass buttons and fields.
  *
- * Only what has a visible frame is drawn here. Sizes, text, arrows and all
- * other controls are Breeze's own, so apps are laid out as usual. Qt Quick
+ * Only what has a visible frame is drawn here, with a little more room at its
+ * round ends. Heights, text, arrows and all other controls are Breeze's own. Qt Quick
  * apps such as System Settings draw their controls with this style as well.
  */
 class GlassStyle : public QProxyStyle
@@ -46,6 +97,65 @@ public:
         if (GlassSidebar::isWanted()) {
             m_sidebar.reset(new GlassSidebar);
         }
+    }
+
+    void polish(QWidget *widget) override
+    {
+        QProxyStyle::polish(widget);
+        if (widget->inherits("KUrlNavigator") && !widget->property("glass2026Padding").toBool()) {
+            widget->setProperty("glass2026Padding", true);
+            new PathPadding(widget);
+        }
+    }
+
+    int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override
+    {
+        const int value = QProxyStyle::pixelMetric(metric, option, widget);
+        return metric == PM_LineEditIconMargin ? std::max(value, 9) : value;
+    }
+
+    QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &contents, const QWidget *widget) const override
+    {
+        QSize size = QProxyStyle::sizeFromContents(type, option, contents, widget);
+        if (type == CT_PushButton) {
+            const auto button = qstyleoption_cast<const QStyleOptionButton *>(option);
+            if (button && !button->text.isEmpty()) {
+                size.rwidth() += 2 * ButtonPadding;
+            }
+        } else if (type == CT_ToolButton) {
+            const auto tool = qstyleoption_cast<const QStyleOptionToolButton *>(option);
+            if (tool && !tool->text.isEmpty() && (tool->toolButtonStyle == Qt::ToolButtonTextBesideIcon || tool->toolButtonStyle == Qt::ToolButtonTextOnly)) {
+                size.rwidth() += 2 * ToolPadding;
+            }
+        } else if (hasField(option)) {
+            size.rwidth() += 2 * FieldPadding;
+        }
+        return size;
+    }
+
+    QRect subElementRect(SubElement element, const QStyleOption *option, const QWidget *widget) const override
+    {
+        const QRect rect = QProxyStyle::subElementRect(element, option, widget);
+        return element == SE_LineEditContents && hasField(option) ? padded(rect) : rect;
+    }
+
+    QRect subControlRect(ComplexControl control, const QStyleOptionComplex *option, SubControl part, const QWidget *widget) const override
+    {
+        const bool inside = control == CC_ComboBox ? part == SC_ComboBoxArrow || part == SC_ComboBoxEditField
+            : control == CC_SpinBox && (part == SC_SpinBoxUp || part == SC_SpinBoxDown || part == SC_SpinBoxEditField);
+        if (inside && hasField(option)) {
+            if (const auto combo = qstyleoption_cast<const QStyleOptionComboBox *>(option)) {
+                QStyleOptionComboBox inner(*combo);
+                inner.rect = padded(combo->rect);
+                return QProxyStyle::subControlRect(control, &inner, part, widget);
+            }
+            if (const auto spin = qstyleoption_cast<const QStyleOptionSpinBox *>(option)) {
+                QStyleOptionSpinBox inner(*spin);
+                inner.rect = padded(spin->rect);
+                return QProxyStyle::subControlRect(control, &inner, part, widget);
+            }
+        }
+        return QProxyStyle::subControlRect(control, option, part, widget);
     }
 
     void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
@@ -110,6 +220,7 @@ public:
                 }
                 QStyleOptionComboBox rest(*combo);
                 rest.subControls &= ~SC_ComboBoxFrame;
+                rest.rect = padded(rest.rect); // Breeze places the arrow by itself
                 QProxyStyle::drawComplexControl(control, &rest, painter, widget);
                 return;
             }
@@ -140,6 +251,7 @@ public:
                 drawField(painter, spin);
                 QStyleOptionSpinBox rest(*spin);
                 rest.subControls &= ~SC_SpinBoxFrame;
+                rest.rect = padded(rest.rect);
                 QProxyStyle::drawComplexControl(control, &rest, painter, widget);
                 return;
             }
@@ -148,6 +260,24 @@ public:
     }
 
 private:
+    /// A field, combo box or spin box with an outline of its own
+    static bool hasField(const QStyleOption *option)
+    {
+        if (const auto line = qstyleoption_cast<const QStyleOptionFrame *>(option)) {
+            return line->lineWidth > 0;
+        }
+        if (const auto combo = qstyleoption_cast<const QStyleOptionComboBox *>(option)) {
+            return combo->frame;
+        }
+        const auto spin = qstyleoption_cast<const QStyleOptionSpinBox *>(option);
+        return spin && spin->frame;
+    }
+
+    static QRect padded(const QRect &rect)
+    {
+        return rect.width() > 60 ? rect.adjusted(FieldPadding, 0, -FieldPadding, 0) : rect;
+    }
+
     static QColor alpha(QColor color, qreal value)
     {
         color.setAlphaF(value);

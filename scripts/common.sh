@@ -20,6 +20,7 @@ OWNED=(
     plasma/plasmoids/org.glass2026.dock
     plasma/plasmoids/org.glass2026.helper
     plasma/plasmoids/org.glass2026.launcher
+    kwin/effects/glass2026_motion
     color-schemes/Glass2026Light.colors
     color-schemes/Glass2026Dark.colors
     themes/Glass2026

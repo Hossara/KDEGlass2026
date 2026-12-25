@@ -196,7 +196,7 @@ source=$DATA/glass2026/source
 if [ $settings_only = no ] && [ "$ROOT" != "$source" ]; then
     rm -rf "$source"
     mkdir -p "$source"
-    for item in install.sh uninstall.sh glass.conf tools scripts plasmoid helper launcher previews wallpapers; do
+    for item in install.sh uninstall.sh glass.conf tools scripts plasmoid helper launcher motion previews wallpapers; do
         cp -R "$ROOT/$item" "$source/"
     done
 fi
@@ -343,6 +343,10 @@ if [ "$layout" != no ]; then
         sleep 0.5
     done
 fi
+
+# The launcher's animation, again in case it changed.
+dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glass2026_motion || true
+dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect glass2026_motion || true
 
 # Applying the global theme reloads a lot, so only do it for new colours and the
 # like. The name of the Plasma style does not count, it can be changed alone.

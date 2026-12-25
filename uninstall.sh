@@ -51,6 +51,7 @@ fi
 
 if [ $live = yes ]; then
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glass2026 || true
+    dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glass2026_motion || true
     dbus org.kde.KWin /KWin org.kde.KWin.reconfigure || true
 fi
 
