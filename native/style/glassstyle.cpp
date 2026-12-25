@@ -68,6 +68,70 @@ private:
     QWidget *const m_navigator;
     bool m_editable = false;
 };
+
+/// Text fields in Qt Quick, such as the password prompt, set their own padding.
+/// This keeps text away from the round ends. A side with buttons has more already.
+class QuickFieldPadding : public QObject
+{
+    Q_OBJECT
+
+public:
+    static void add(QObject *styleItem)
+    {
+        QObject *field = styleItem->property("control").value<QObject *>();
+        if (field && field->inherits("QQuickTextField") && !field->findChild<QuickFieldPadding *>(Qt::FindDirectChildrenOnly)) {
+            new QuickFieldPadding(field);
+        }
+    }
+
+private Q_SLOTS:
+    void update()
+    {
+        const qreal width = m_field->property("width").toReal();
+        if (m_updating || (width > 0 && width <= 60)) {
+            return;
+        }
+        m_updating = true;
+        for (const char *name : {"leftPadding", "rightPadding"}) {
+            if (m_field->property(name).toReal() < MinimumPadding) {
+                write(name, MinimumPadding);
+            }
+        }
+        m_updating = false;
+    }
+
+private:
+    static constexpr qreal MinimumPadding = 11;
+
+    explicit QuickFieldPadding(QObject *field)
+        : QObject(field)
+        , m_field(field)
+    {
+        connect(field, SIGNAL(leftPaddingChanged()), this, SLOT(update()));
+        connect(field, SIGNAL(rightPaddingChanged()), this, SLOT(update()));
+        connect(field, SIGNAL(widthChanged()), this, SLOT(update()));
+        update();
+    }
+
+    /// Past the animation that some fields have on their padding, which would run each time.
+    void write(const char *name, qreal value)
+    {
+        const QMetaObject *meta = m_field->metaObject();
+        const int index = meta->indexOfProperty(name);
+        while (meta && meta->propertyOffset() > index) {
+            meta = meta->superClass();
+        }
+        if (index < 0 || !meta || !meta->d.static_metacall) {
+            return;
+        }
+        int status = -1, flags = 0;
+        void *arguments[] = {&value, nullptr, &status, &flags};
+        meta->d.static_metacall(m_field, QMetaObject::WriteProperty, index - meta->propertyOffset(), arguments);
+    }
+
+    QObject *const m_field;
+    bool m_updating = false;
+};
 }
 
 /**
@@ -129,6 +193,13 @@ public:
             }
         } else if (hasField(option)) {
             size.rwidth() += 2 * FieldPadding;
+            if (type == CT_LineEdit && !widget) {
+                const QObject *item = option->styleObject;
+                if (item && item->metaObject()->indexOfSignal("controlChanged()") >= 0) {
+                    // The field is only known after its first size was asked for.
+                    connect(item, SIGNAL(controlChanged()), this, SLOT(addFieldPadding()), Qt::UniqueConnection);
+                }
+            }
         }
         return size;
     }
@@ -257,6 +328,12 @@ public:
             }
         }
         QProxyStyle::drawComplexControl(control, option, painter, widget);
+    }
+
+private Q_SLOTS:
+    void addFieldPadding()
+    {
+        QuickFieldPadding::add(sender());
     }
 
 private:
