@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+// SPDX-FileCopyrightText: 2026 Moshajar contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 "use strict";
 
@@ -6,7 +6,7 @@
 // Here the compositor fades the launcher, together with the blur behind it, so
 // it is smooth even while Plasma is busy.
 function isLauncher(window) {
-    return window.caption === "Glass 2026 Launcher" && window.windowClass.indexOf("plasmashell") === 0;
+    return window.caption === "Moshajar Launcher" && window.windowClass.indexOf("plasmashell") === 0;
 }
 
 effects.windowAdded.connect(window => {

@@ -1,5 +1,5 @@
 /*
-    SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+    SPDX-FileCopyrightText: 2026 Moshajar contributors
 
     SPDX-License-Identifier: GPL-2.0-or-later
 */
@@ -33,7 +33,7 @@ public:
     Theme()
         : m_config(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation))
         , m_data(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation))
-        , m_source(m_data + QStringLiteral("/glass2026/source"))
+        , m_source(m_data + QStringLiteral("/moshajar/source"))
     {
         load();
     }
@@ -55,7 +55,7 @@ public:
 
     QString wallpaper() const
     {
-        return QStringLiteral("file://") + m_data + QStringLiteral("/wallpapers/Glass2026/contents/");
+        return QStringLiteral("file://") + m_data + QStringLiteral("/wallpapers/Moshajar/contents/");
     }
 
     bool busy() const
@@ -96,7 +96,7 @@ private:
     {
         QProcess python;
         python.start(QStringLiteral("python3"),
-                     {m_source + QStringLiteral("/tools/build.py"), QStringLiteral("--user"), m_config + QStringLiteral("/glass2026.conf"),
+                     {m_source + QStringLiteral("/tools/build.py"), QStringLiteral("--user"), m_config + QStringLiteral("/moshajar.conf"),
                       QStringLiteral("--describe")});
         python.waitForFinished(10000);
         const QByteArray output = python.readAllStandardOutput();
@@ -141,10 +141,10 @@ private:
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("glass2026-settings"));
-    QApplication::setApplicationDisplayName(QStringLiteral("Glass 2026 Settings"));
-    QApplication::setDesktopFileName(QStringLiteral("org.glass2026.settings"));
-    QApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("preferences-desktop-theme-global")));
+    QApplication::setApplicationName(QStringLiteral("moshajar-settings"));
+    QApplication::setApplicationDisplayName(QStringLiteral("Moshajar Settings"));
+    QApplication::setDesktopFileName(QStringLiteral("org.moshajar.settings"));
+    QApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("moshajar-settings")));
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
         QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
     }

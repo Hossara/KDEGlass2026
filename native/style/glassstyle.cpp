@@ -1,5 +1,5 @@
 /*
-    SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+    SPDX-FileCopyrightText: 2026 Moshajar contributors
 
     SPDX-License-Identifier: GPL-2.0-or-later
 */
@@ -84,9 +84,9 @@ class GlassStyle : public QProxyStyle
 public:
     GlassStyle()
         : QProxyStyle(QStringLiteral("breeze"))
-        , m_radius(KSharedConfig::openConfig(QStringLiteral("glass2026rc"))->group(QStringLiteral("Controls")).readEntry("Radius", 9.0))
+        , m_radius(KSharedConfig::openConfig(QStringLiteral("moshajarrc"))->group(QStringLiteral("Controls")).readEntry("Radius", 9.0))
     {
-        setObjectName(QStringLiteral("glass2026"));
+        setObjectName(QStringLiteral("moshajar"));
     }
 
     using QProxyStyle::polish;
@@ -102,8 +102,8 @@ public:
     void polish(QWidget *widget) override
     {
         QProxyStyle::polish(widget);
-        if (widget->inherits("KUrlNavigator") && !widget->property("glass2026Padding").toBool()) {
-            widget->setProperty("glass2026Padding", true);
+        if (widget->inherits("KUrlNavigator") && !widget->property("moshajarPadding").toBool()) {
+            widget->setProperty("moshajarPadding", true);
             new PathPadding(widget);
         }
     }
@@ -359,7 +359,7 @@ class GlassStylePlugin : public QStylePlugin
 public:
     QStyle *create(const QString &key) override
     {
-        return key.compare(QLatin1String("glass2026"), Qt::CaseInsensitive) == 0 ? new GlassStyle : nullptr;
+        return key.compare(QLatin1String("moshajar"), Qt::CaseInsensitive) == 0 ? new GlassStyle : nullptr;
     }
 };
 

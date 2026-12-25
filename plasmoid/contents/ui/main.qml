@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+// SPDX-FileCopyrightText: 2026 Moshajar contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma ComponentBehavior: Bound
 
@@ -107,7 +107,7 @@ PlasmoidItem {
         readonly property int rows: 1
         readonly property int columns: 1
         readonly property real length: 2 * Math.round(Math.max(held, repeater.count) * root.cell / 2) + 2 * root.sidePadding
-        objectName: "glass2026-strip"
+        objectName: "moshajar-strip"
         implicitWidth: root.vertical ? root.thickness : length
         implicitHeight: root.vertical ? length : root.thickness
         Layout.minimumWidth: root.vertical ? 0 : length

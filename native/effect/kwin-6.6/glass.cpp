@@ -46,7 +46,7 @@
 
 #include <KDecoration3/Decoration>
 
-Q_LOGGING_CATEGORY(KWIN_GLASS, "kwin_effect_glass2026", QtWarningMsg)
+Q_LOGGING_CATEGORY(KWIN_GLASS, "kwin_effect_moshajar", QtWarningMsg)
 
 static void ensureResources()
 {
@@ -99,8 +99,8 @@ GlassEffect::GlassEffect()
     ensureResources();
 
     m_onscreenPass.shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture,
-                                                                              QStringLiteral(":/effects/glass2026/shaders/vertex.vert"),
-                                                                              QStringLiteral(":/effects/glass2026/shaders/onscreen.frag"));
+                                                                              QStringLiteral(":/effects/moshajar/shaders/vertex.vert"),
+                                                                              QStringLiteral(":/effects/moshajar/shaders/onscreen.frag"));
     if (!m_onscreenPass.shader) {
         qCWarning(KWIN_GLASS) << "Failed to load onscreen pass shader";
         return;
@@ -112,8 +112,8 @@ GlassEffect::GlassEffect()
     }
 
     m_roundedOnscreenPass.shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture,
-                                                                                     QStringLiteral(":/effects/glass2026/shaders/onscreen_rounded.vert"),
-                                                                                     QStringLiteral(":/effects/glass2026/shaders/glass.frag"));
+                                                                                     QStringLiteral(":/effects/moshajar/shaders/onscreen_rounded.vert"),
+                                                                                     QStringLiteral(":/effects/moshajar/shaders/glass.frag"));
     if (!m_roundedOnscreenPass.shader) {
         qCWarning(KWIN_GLASS) << "Failed to load onscreen pass shader";
         return;
@@ -130,8 +130,8 @@ GlassEffect::GlassEffect()
     }
 
     m_downsamplePass.shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture,
-                                                                                QStringLiteral(":/effects/glass2026/shaders/vertex.vert"),
-                                                                                QStringLiteral(":/effects/glass2026/shaders/downsample.frag"));
+                                                                                QStringLiteral(":/effects/moshajar/shaders/vertex.vert"),
+                                                                                QStringLiteral(":/effects/moshajar/shaders/downsample.frag"));
     if (!m_downsamplePass.shader) {
         qCWarning(KWIN_GLASS) << "Failed to load downsampling pass shader";
         return;
@@ -142,8 +142,8 @@ GlassEffect::GlassEffect()
     }
 
     m_upsamplePass.shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture,
-                                                                              QStringLiteral(":/effects/glass2026/shaders/vertex.vert"),
-                                                                              QStringLiteral(":/effects/glass2026/shaders/upsample.frag"));
+                                                                              QStringLiteral(":/effects/moshajar/shaders/vertex.vert"),
+                                                                              QStringLiteral(":/effects/moshajar/shaders/upsample.frag"));
     if (!m_upsamplePass.shader) {
         qCWarning(KWIN_GLASS) << "Failed to load upsampling pass shader";
         return;
@@ -154,8 +154,8 @@ GlassEffect::GlassEffect()
     }
 
     m_noisePass.shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture,
-                                                                           QStringLiteral(":/effects/glass2026/shaders/vertex.vert"),
-                                                                           QStringLiteral(":/effects/glass2026/shaders/noise.frag"));
+                                                                           QStringLiteral(":/effects/moshajar/shaders/vertex.vert"),
+                                                                           QStringLiteral(":/effects/moshajar/shaders/noise.frag"));
     if (!m_noisePass.shader) {
         qCWarning(KWIN_GLASS) << "Failed to load noise pass shader";
         return;

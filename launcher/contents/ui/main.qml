@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+// SPDX-FileCopyrightText: 2026 Moshajar contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma ComponentBehavior: Bound
 
@@ -15,7 +15,7 @@ PlasmoidItem {
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     property var apps: null
 
-    Plasmoid.icon: "start-here-kde-symbolic"
+    Plasmoid.icon: "moshajar"
     preferredRepresentation: fullRepresentation
 
     // Plasma's own app list and search, the same ones its launchers use.

@@ -1,5 +1,5 @@
 /*
-    SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+    SPDX-FileCopyrightText: 2026 Moshajar contributors
 
     SPDX-License-Identifier: GPL-2.0-or-later
 */
@@ -37,7 +37,7 @@ constexpr qreal SideMargin = 9;
 
 Settings Settings::load()
 {
-    const auto config = KSharedConfig::openConfig(QStringLiteral("glass2026rc"));
+    const auto config = KSharedConfig::openConfig(QStringLiteral("moshajarrc"));
     config->reparseConfiguration();
     const KConfigGroup group = config->group(QStringLiteral("Window"));
     Settings s;

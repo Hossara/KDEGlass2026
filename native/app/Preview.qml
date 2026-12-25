@@ -1,5 +1,5 @@
 /*
-    SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+    SPDX-FileCopyrightText: 2026 Moshajar contributors
 
     SPDX-License-Identifier: GPL-2.0-or-later
 */
@@ -14,8 +14,8 @@ Rectangle {
     required property var values
     required property bool dark
 
-    readonly property color glass: dark ? "#171a26" : "#f3f4fa"
-    readonly property color ink: dark ? "#f3f4fb" : "#1b1d28"
+    readonly property color glass: dark ? "#101a2f" : "#f3f4fa"
+    readonly property color ink: dark ? "#eef3fc" : "#1b1d28"
     readonly property color accent: values.accent_light ? (dark ? values.accent_dark : values.accent_light) : "#0071e3"
     readonly property bool taskbar: values.dock_style === "taskbar"
     readonly property bool vertical: !taskbar && values.dock_position !== "bottom"
@@ -117,7 +117,7 @@ Rectangle {
             anchors { fill: parent; topMargin: 23; margins: 1 }
             bottomLeftRadius: frame.radius
             bottomRightRadius: frame.radius
-            color: preview.dark ? "#10131c" : "#ffffff"
+            color: preview.dark ? "#0a1222" : "#ffffff"
             Rectangle {
                 anchors { right: parent.right; bottom: parent.bottom; margins: 12 }
                 width: 62

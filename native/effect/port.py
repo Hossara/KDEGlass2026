@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Port the glass effect to a KWin release.
 
@@ -31,8 +31,8 @@ def rename(text):
     text = re.sub(r"\bBlurEffect\b", "GlassEffect", text)
     text = text.replace("BlurConfig", "GlassConfig").replace("blurconfig.h", "glassconfig.h")
     text = text.replace('"blur.h"', '"glass.h"').replace("KWIN_BLUR", "KWIN_GLASS")
-    text = text.replace(":/effects/blur/", ":/effects/glass2026/")
-    text = text.replace('"kwin_effect_blur"', '"kwin_effect_glass2026"')
+    text = text.replace(":/effects/blur/", ":/effects/moshajar/")
+    text = text.replace('"kwin_effect_blur"', '"kwin_effect_moshajar"')
     return text.replace("moc_blur.cpp", "moc_glass.cpp")
 
 
@@ -151,7 +151,7 @@ def main():
         names.append(name)
     files = "".join(f"  <file>shaders/{name}</file>\n" for name in sorted(names))
     (out / "glass.qrc").write_text(
-        f'<!DOCTYPE RCC><RCC version="1.0">\n<qresource prefix="/effects/glass2026/">\n{files}</qresource>\n</RCC>\n')
+        f'<!DOCTYPE RCC><RCC version="1.0">\n<qresource prefix="/effects/moshajar/">\n{files}</qresource>\n</RCC>\n')
     print(f"wrote {out}")
 
 

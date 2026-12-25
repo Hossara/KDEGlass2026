@@ -1,6 +1,6 @@
 /*
     SPDX-FileCopyrightText: 2010 Fredrik Höglund <fredrik@kde.org>
-    SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+    SPDX-FileCopyrightText: 2026 Moshajar contributors
 
     SPDX-License-Identifier: GPL-2.0-or-later
 */
@@ -81,7 +81,7 @@ void GlassEffectConfig::save()
     OrgKdeKwinEffectsInterface interface(QStringLiteral("org.kde.KWin"),
                                          QStringLiteral("/Effects"),
                                          QDBusConnection::sessionBus());
-    interface.reconfigureEffect(QStringLiteral("glass2026"));
+    interface.reconfigureEffect(QStringLiteral("moshajar"));
 }
 
 } // namespace KWin

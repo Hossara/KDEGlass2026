@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Usage: build-plugins FOLDER [cmake options]
 # Compiles the KWin plugins and puts them in FOLDER, laid out as below /.

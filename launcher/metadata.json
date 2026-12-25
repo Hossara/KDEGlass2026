@@ -1,13 +1,13 @@
 {
     "KPackageStructure": "Plasma/Applet",
     "KPlugin": {
-        "Authors": [{ "Name": "KDE Glass 2026 contributors" }],
+        "Authors": [{ "Name": "Moshajar contributors" }],
         "Category": "Application Launchers",
         "Description": "All apps on one screen, with a search field",
-        "Icon": "view-app-grid-symbolic",
-        "Id": "org.glass2026.launcher",
+        "Icon": "moshajar",
+        "Id": "org.moshajar.launcher",
         "License": "GPL-2.0-or-later",
-        "Name": "Glass Launcher",
+        "Name": "Moshajar Launcher",
         "Version": "1.0.0"
     },
     "X-Plasma-API-Minimum-Version": "6.0",

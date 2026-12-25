@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # KWin refuses effects compiled for another KWin version. After a Plasma
@@ -11,7 +11,7 @@ call() {
 }
 
 tries=0
-until answer=$(call isEffectLoaded glass2026); do
+until answer=$(call isEffectLoaded moshajar); do
     tries=$((tries + 1))
     [ "$tries" -ge 20 ] && exit 0
     sleep 1
@@ -19,12 +19,12 @@ done
 [ "$answer" = "(true,)" ] && exit 0
 
 # The user may have turned it off on purpose.
-[ "$(kreadconfig6 --file kwinrc --group Plugins --key glass2026Enabled --default false)" = true ] || exit 0
+[ "$(kreadconfig6 --file kwinrc --group Plugins --key moshajarEnabled --default false)" = true ] || exit 0
 
 call loadEffect blur >/dev/null
 gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
-    --method org.freedesktop.Notifications.Notify "Glass 2026" 0 preferences-desktop-theme \
+    --method org.freedesktop.Notifications.Notify "Moshajar" 0 moshajar \
     "Liquid glass is paused" \
-    "KWin was updated. Run install.sh from KDE Glass 2026 again to rebuild the effect. Normal blur is used until then." \
+    "KWin was updated. Run install.sh from Moshajar again to rebuild the effect. Normal blur is used until then." \
     "[]" "{}" 15000 >/dev/null 2>&1
 exit 0

@@ -1,13 +1,13 @@
 {
     "KPackageStructure": "Plasma/Applet",
     "KPlugin": {
-        "Authors": [{"Name": "KDE Glass 2026 contributors"}],
+        "Authors": [{"Name": "Moshajar contributors"}],
         "Category": "Miscellaneous",
-        "Description": "Invisible helper that fine-tunes the panels of the Glass 2026 theme",
-        "Icon": "preferences-desktop-theme-global",
-        "Id": "org.glass2026.helper",
+        "Description": "Invisible helper that fine-tunes the panels of the Moshajar theme",
+        "Icon": "moshajar",
+        "Id": "org.moshajar.helper",
         "License": "GPL-2.0-or-later",
-        "Name": "Glass 2026 Panel Helper",
+        "Name": "Moshajar Panel Helper",
         "Version": "1.0.0"
     },
     "NoDisplay": true,

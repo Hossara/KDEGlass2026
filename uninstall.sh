@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -8,11 +8,15 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 if [ $# -gt 0 ]; then
     echo "Usage: ./uninstall.sh"
-    echo "Removes KDE Glass 2026 and restores the settings and panels it replaced."
+    echo "Removes Moshajar and restores the settings and panels it replaced."
     [ "$1" = -h ] || [ "$1" = --help ] || exit 1
     exit 0
 fi
 [ -z "${SUDO_USER:-}" ] || die "Run this as your normal user, not with sudo."
+
+# Installed with the old name, which the uninstaller of that version knows.
+old=$DATA/glass2026/source/uninstall.sh
+if [ ! -d "$STATE" ] && [ -e "$old" ]; then exec bash "$old"; fi
 
 live=no
 if in_plasma; then live=yes; fi
@@ -24,14 +28,14 @@ if [ $live = yes ] && [ -s "$STATE/theme" ]; then
 fi
 
 case $(kreadconfig6 --file plasmarc --group Theme --key name) in
-    Glass2026*) kwriteconfig6 --file plasmarc --group Theme --key name --delete ;;
+    Moshajar*) kwriteconfig6 --file plasmarc --group Theme --key name --delete ;;
 esac
 
 if [ -s "$STATE/settings" ]; then
     say "Restoring your settings"
     gtk=Breeze
     while IFS=$'\t' read -r file group key value; do
-        if [ "$value" = '<glass2026-unset>' ]; then
+        if [ "$value" = '<moshajar-unset>' ]; then
             kwriteconfig6 --file "$file" --group "$group" --key "$key" --delete
         else
             kwriteconfig6 --file "$file" --group "$group" --key "$key" "$value"
@@ -42,16 +46,16 @@ if [ -s "$STATE/settings" ]; then
         dbus org.kde.GtkConfig /GtkConfig org.kde.GtkConfig.setGtkTheme "$gtk" || true
     fi
 fi
-rm -rf "$CACHE/glass2026-settings"
-rm -f "$CONFIG/glass2026rc" "$CONFIG/glass2026.conf" "$DATA/applications/org.glass2026.settings.desktop" "$CONFIG/autostart/glass2026-guard.desktop" "$CONFIG/gtk-4.0/glass2026.css"
+rm -rf "$CACHE/moshajar-settings"
+rm -f "$CONFIG/moshajarrc" "$CONFIG/moshajar.conf" "$DATA/applications/org.moshajar.settings.desktop" "$CONFIG/autostart/moshajar-guard.desktop" "$CONFIG/gtk-4.0/moshajar.css"
 if [ -f "$CONFIG/gtk-4.0/gtk.css" ] && [ ! -L "$CONFIG/gtk-4.0/gtk.css" ]; then
-    sed -i '/^@import url("glass2026.css");$/d' "$CONFIG/gtk-4.0/gtk.css"
+    sed -i '/^@import url("moshajar.css");$/d' "$CONFIG/gtk-4.0/gtk.css"
     [ -s "$CONFIG/gtk-4.0/gtk.css" ] || rm "$CONFIG/gtk-4.0/gtk.css"
 fi
 
 if [ $live = yes ]; then
-    dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glass2026 || true
-    dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glass2026_motion || true
+    dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect moshajar || true
+    dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect moshajar_motion || true
     dbus org.kde.KWin /KWin org.kde.KWin.reconfigure || true
 fi
 
@@ -68,7 +72,7 @@ if [ -d "$STATE/panels" ]; then
     restart_shell restore_panels
 fi
 
-for item in "${OWNED[@]}" "${STYLES[@]/#/plasma/desktoptheme/}" glass2026; do
+for item in "${OWNED[@]}" "${STYLES[@]/#/plasma/desktoptheme/}" moshajar; do
     rm -rf "${DATA:?}/$item"
 done
 clear_theme_cache
@@ -79,4 +83,4 @@ if [ -s "$STATE/plugins" ]; then
     [ ${#plugins[@]} -eq 0 ] || as_root rm -f -- "${plugins[@]}"
 fi
 rm -rf "$STATE"
-say "KDE Glass 2026 was removed. Log out and in once to finish."
+say "Moshajar was removed. Log out and in once to finish."

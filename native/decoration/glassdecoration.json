@@ -2,9 +2,9 @@
     "KPlugin": {
         "Description": "Glass title bar with round coloured buttons",
         "EnabledByDefault": false,
-        "Id": "org.glass2026.decoration",
+        "Id": "org.moshajar.decoration",
         "License": "GPL",
-        "Name": "Glass 2026"
+        "Name": "Moshajar"
     },
     "org.kde.kdecoration3": {
         "blur": true,

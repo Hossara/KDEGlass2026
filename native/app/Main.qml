@@ -1,5 +1,5 @@
 /*
-    SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+    SPDX-FileCopyrightText: 2026 Moshajar contributors
 
     SPDX-License-Identifier: GPL-2.0-or-later
 */
@@ -47,7 +47,7 @@ QQC2.ApplicationWindow {
         theme.apply(next, mode);
     }
 
-    title: "Glass 2026 Settings"
+    title: "Moshajar Settings"
     width: Kirigami.Units.gridUnit * 50
     height: Kirigami.Units.gridUnit * 38
     minimumWidth: Kirigami.Units.gridUnit * 38

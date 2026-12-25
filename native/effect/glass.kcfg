@@ -4,7 +4,7 @@
     xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
     http://www.kde.org/standards/kcfg/1.0/kcfg.xsd" >
     <kcfgfile arg="true"/>
-    <group name="Effect-glass2026">
+    <group name="Effect-moshajar">
         <!-- 1-4 are the cheapest, 10 and up add another blur pass -->
         <entry name="BlurStrength" type="Int">
             <default>6</default>

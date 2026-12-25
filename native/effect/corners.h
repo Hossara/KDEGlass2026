@@ -1,5 +1,5 @@
 /*
-    SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+    SPDX-FileCopyrightText: 2026 Moshajar contributors
 
     SPDX-License-Identifier: GPL-2.0-or-later
 */
@@ -52,7 +52,7 @@ public:
 
     void reconfigure()
     {
-        const auto config = KSharedConfig::openConfig(QStringLiteral("glass2026rc"));
+        const auto config = KSharedConfig::openConfig(QStringLiteral("moshajarrc"));
         config->reparseConfiguration();
         m_radius = std::clamp(config->group(QStringLiteral("Window")).readEntry("Radius", 14), 0, 30);
         m_clearBar = config->group(QStringLiteral("Window")).readEntry("ClearBar", true);

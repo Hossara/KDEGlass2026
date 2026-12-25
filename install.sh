@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -7,6 +7,8 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$ROOT/scripts/common.sh"
 # shellcheck source=scripts/packages.sh
 . "$ROOT/scripts/packages.sh"
+# shellcheck source=scripts/new-name.sh
+. "$ROOT/scripts/new-name.sh"
 
 usage() {
     cat <<'EOF'
@@ -16,7 +18,7 @@ Usage: ./install.sh [options]
                               (default: the one you have, or dark)
   --layout | --keep-layout    replace your panels with the menu bar and dock, or do not touch
                               them (default: ask the first time, later only adjust them)
-  --set NAME=VALUE            change a setting of glass.conf and remember it, can be repeated
+  --set NAME=VALUE            change a setting of moshajar.conf and remember it, can be repeated
   --reset                     forget all remembered settings
   --restore-pins              rebuild the panels with the apps you had pinned before the theme
   --settings-only             apply settings only and leave the KWin plugins alone
@@ -58,8 +60,10 @@ done
 command -v python3 >/dev/null || die "python3 is required."
 command -v kwriteconfig6 >/dev/null || die "KDE Plasma 6 was not found."
 
-# Check glass.conf before anything is installed.
-USER_SETTINGS=$CONFIG/glass2026.conf
+[ "$apply" = no ] || move_settings
+
+# Check moshajar.conf before anything is installed.
+USER_SETTINGS=$CONFIG/moshajar.conf
 [ $reset = no ] || rm -f "$USER_SETTINGS"
 build() { python3 "$ROOT/tools/build.py" --user "$USER_SETTINGS" "${sets[@]}" "$@"; }
 setting() { build --get "$1"; }
@@ -144,7 +148,7 @@ install_plugins() { # folder that mirrors /
 have_decoration=no have_effect=no
 if [ $settings_only = yes ]; then
     if grep -q 'decoration\.so$' "$STATE/plugins" 2>/dev/null; then have_decoration=yes; fi
-    if grep -q '/glass2026\.so$' "$STATE/plugins" 2>/dev/null; then have_effect=yes; fi
+    if grep -q '/moshajar\.so$' "$STATE/plugins" 2>/dev/null; then have_effect=yes; fi
 elif [ "$native" = yes ]; then
     say "Installing the KWin plugins"
     if [ "$build" = no ] && try_prebuilt; then
@@ -154,7 +158,7 @@ elif [ "$native" = yes ]; then
         install_plugins "$ROOT/build/stage"
     fi
 fi
-if ! grep -q '/glass2026-style\.so$' "$STATE/plugins" 2>/dev/null || [ "$native" = no ]; then
+if ! grep -q '/moshajar-style\.so$' "$STATE/plugins" 2>/dev/null || [ "$native" = no ]; then
     sets+=(--set kde_style=no)
 fi
 if [ $have_decoration = no ] && [ "$window_style" != breeze ]; then
@@ -171,10 +175,10 @@ fi
 
 # ------------------------------------------------------------- theme files
 
-say "Building the theme from glass.conf"
+say "Building the theme from moshajar.conf"
 share=$ROOT/build/share
 style=$(kreadconfig6 --file plasmarc --group Theme --key name)
-[[ $style == Glass2026* ]] || style=${STYLES[0]}
+[[ $style == Moshajar* ]] || style=${STYLES[0]}
 build --plasma-style "$style" --out "$share" >/dev/null
 if ! diff -rq "$share/plasma/desktoptheme/$style" "$DATA/plasma/desktoptheme/$style" >/dev/null 2>&1; then
     if [ -e "$DATA/plasma/desktoptheme/$style" ]; then
@@ -192,22 +196,22 @@ for item in "${OWNED[@]}" "plasma/desktoptheme/$style"; do
 done
 
 # The settings app works on its own copy, so this folder can be deleted.
-source=$DATA/glass2026/source
+source=$DATA/moshajar/source
 if [ $settings_only = no ] && [ "$ROOT" != "$source" ]; then
     rm -rf "$source"
     mkdir -p "$source"
-    for item in install.sh uninstall.sh glass.conf tools scripts plasmoid helper launcher motion previews wallpapers; do
+    for item in install.sh uninstall.sh moshajar.conf tools scripts plasmoid helper launcher motion previews wallpapers icons; do
         cp -R "$ROOT/$item" "$source/"
     done
 fi
-app=$(grep -E '/glass2026-settings$' "$STATE/plugins" 2>/dev/null || true)
+app=$(grep -E '/moshajar-settings$' "$STATE/plugins" 2>/dev/null || true)
 if [ -n "$app" ]; then
     mkdir -p "$DATA/applications"
-    sed "s|@APP@|$app|" "$ROOT/scripts/org.glass2026.settings.desktop" >"$DATA/applications/org.glass2026.settings.desktop"
+    sed "s|@APP@|$app|" "$ROOT/scripts/org.moshajar.settings.desktop" >"$DATA/applications/org.moshajar.settings.desktop"
 fi
 
 if [ "$apply" = no ]; then
-    say "Files copied. Choose Glass 2026 in System Settings > Colors & Themes > Global Theme."
+    say "Files copied. Choose Moshajar in System Settings > Colors & Themes > Global Theme."
     exit 0
 fi
 
@@ -215,7 +219,7 @@ fi
 
 mkdir -p "$STATE" "$CONFIG"
 touch "$STATE/settings"
-MISSING='<glass2026-unset>'
+MISSING='<moshajar-unset>'
 
 put() { # file group key value; remembers the first value it replaces
     if ! grep -qxF "$1"$'\t'"$2"$'\t'"$3" <(cut -f1-3 "$STATE/settings"); then
@@ -237,20 +241,20 @@ done < <(grep -vxFf <(cat "$STATE/applied.tsv" 2>/dev/null) "$share/settings.tsv
 cmp -s "$share/settings.tsv" "$STATE/applied.tsv" || kwin_changed=yes
 cp "$share/settings.tsv" "$STATE/applied.tsv"
 if [ $have_effect = yes ]; then
-    put kwinrc Plugins glass2026Enabled true
+    put kwinrc Plugins moshajarEnabled true
     put kwinrc Plugins blurEnabled false
-    mkdir -p "$DATA/glass2026" "$CONFIG/autostart"
-    install -m 755 "$ROOT/scripts/glass2026-guard" "$DATA/glass2026/guard"
-    cat >"$CONFIG/autostart/glass2026-guard.desktop" <<EOF
+    mkdir -p "$DATA/moshajar" "$CONFIG/autostart"
+    install -m 755 "$ROOT/scripts/moshajar-guard" "$DATA/moshajar/guard"
+    cat >"$CONFIG/autostart/moshajar-guard.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Glass 2026 blur check
-Exec="$DATA/glass2026/guard"
+Name=Moshajar blur check
+Exec="$DATA/moshajar/guard"
 OnlyShowIn=KDE;
 X-KDE-autostart-phase=2
 EOF
 else
-    put kwinrc Plugins glass2026Enabled false
+    put kwinrc Plugins moshajarEnabled false
     put kwinrc Plugins blurEnabled true
 fi
 put kdeglobals KDE DefaultLightLookAndFeel $LIGHT
@@ -258,15 +262,15 @@ put kdeglobals KDE DefaultDarkLookAndFeel $DARK
 put kdeglobals KDE AutomaticLookAndFeel "$([ "$mode" = auto ] && echo true || echo false)"
 
 # GTK 3 and 4 themes, and the colours of libadwaita apps.
-adwaita=$CONFIG/gtk-4.0/glass2026.css
+adwaita=$CONFIG/gtk-4.0/moshajar.css
 user_css=$CONFIG/gtk-4.0/gtk.css
-import='@import url("glass2026.css");'
+import='@import url("moshajar.css");'
 if [ "$gtk" = yes ]; then
     for version in 3 4; do
-        put "gtk-$version.0/settings.ini" Settings gtk-theme-name Glass2026
+        put "gtk-$version.0/settings.ini" Settings gtk-theme-name Moshajar
     done
     mkdir -p "$CONFIG/gtk-4.0"
-    cp "$DATA/themes/Glass2026/libadwaita.css" "$adwaita"
+    cp "$DATA/themes/Moshajar/libadwaita.css" "$adwaita"
     if [ -L "$user_css" ]; then
         warn "$user_css is a link to another theme, so libadwaita apps keep that one."
     elif ! grep -qxF "$import" "$user_css" 2>/dev/null; then
@@ -287,12 +291,16 @@ if [ $live = no ]; then
     exit 0
 fi
 
+# Running apps look for new icons after this.
+gdbus emit --session --object-path /KIconLoader --signal org.kde.KIconLoader.iconChanged 0 >/dev/null 2>&1 || true
+move_panels
+
 if [ "$layout" = ask ] && [ -d "$STATE/panels" ]; then
     layout=update
 elif [ "$layout" = ask ]; then
     layout=no
     if [ -t 0 ]; then
-        read -r -p "Replace your panels with the Glass menu bar and dock? A backup is kept. [y/N] " reply
+        read -r -p "Replace your panels with the Moshajar menu bar and dock? A backup is kept. [y/N] " reply
         case $reply in [yY]*) layout=yes ;; esac
     else
         warn "Panels were left alone. Run again with --layout to replace them."
@@ -320,17 +328,17 @@ python3 "$ROOT/scripts/carry-over" "${carry[@]}" "$CONFIG/plasma-org.kde.plasma.
 if [ $have_effect = yes ]; then
     if ! effect_loaded; then
         dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect blur || true
-        dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect glass2026 || true
+        dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect moshajar || true
     fi
     if ! effect_loaded; then
         # For example when KWin was upgraded but the old one is still running.
         dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur || true
         warn "The running KWin did not accept the glass effect yet. It is tried again at the next login."
     elif [ $kwin_changed = yes ]; then
-        dbus org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect glass2026 || true
+        dbus org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect moshajar || true
     fi
 else
-    dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glass2026 || true
+    dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect moshajar || true
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur || true
 fi
 
@@ -339,14 +347,14 @@ if [ "$layout" != no ]; then
     for _ in {1..48}; do
         [[ $(gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell \
             --method org.kde.PlasmaShell.evaluateScript 'print(["dock", "helper", "launcher"].every(
-                name => knownWidgetTypes.indexOf("org.glass2026." + name) >= 0));' 2>/dev/null) == *false* ]] || break
+                name => knownWidgetTypes.indexOf("org.moshajar." + name) >= 0));' 2>/dev/null) == *false* ]] || break
         sleep 0.5
     done
 fi
 
 # The launcher's animation, again in case it changed.
-dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect glass2026_motion || true
-dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect glass2026_motion || true
+dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect moshajar_motion || true
+dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect moshajar_motion || true
 
 # Applying the global theme reloads a lot, so only do it for new colours and the
 # like. The name of the Plasma style does not count, it can be changed alone.
@@ -358,14 +366,14 @@ if [ "$layout" = yes ] || [ "$look" != "$(cat "$STATE/look" 2>/dev/null)" ]; the
     if [ "$mode" = auto ]; then
         kwriteconfig6 --notify --file kdeglobals --group KDE --key AutomaticLookAndFeel --type bool true
     fi
-    [ "$gtk" = no ] || dbus org.kde.GtkConfig /GtkConfig org.kde.GtkConfig.setGtkTheme Glass2026 || true
+    [ "$gtk" = no ] || dbus org.kde.GtkConfig /GtkConfig org.kde.GtkConfig.setGtkTheme Moshajar || true
     echo "$look" >"$STATE/look"
 fi
 if [ "$(kreadconfig6 --file plasmarc --group Theme --key name)" != "$style" ]; then
     plasma-apply-desktoptheme "$style" >/dev/null
 fi
 
-panels=("$share/glass2026" "$STATE/panels.json" \
+panels=("$share/moshajar" "$STATE/panels.json" \
     "$DATA/plasma/look-and-feel/$DARK/contents/layouts/org.kde.plasma.desktop-layout.js" "$DATA")
 if [ "$layout" = update ]; then
     # Plasma may not have known all widgets when the panels were made.
@@ -378,6 +386,8 @@ fi
 for item in "${STYLES[@]}"; do # Plasma has moved on to the new one
     [ "$item" = "$style" ] || rm -rf "${DATA:?}/plasma/desktoptheme/$item"
 done
+
+remove_old_name
 
 if [ $settings_only = yes ]; then
     say "Done."

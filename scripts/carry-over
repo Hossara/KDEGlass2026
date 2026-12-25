@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Copies what should survive the installation into the installed global themes:
 the pinned apps, and with --wallpaper the wallpaper too.
@@ -8,7 +8,7 @@ Usage: carry-over [--wallpaper OLD_THEME] [--restore-pins] CURRENT BACKUP THEME.
 
 CURRENT and BACKUP are plasma-org.kde.plasma.desktop-appletsrc files, before
 the layout is replaced and before the theme was first installed. OLD_THEME is
-the global theme used before, THEME the folder of an installed Glass theme.
+the global theme used before, THEME the folder of an installed Moshajar theme.
 """
 
 import argparse
@@ -18,7 +18,7 @@ import re
 import sys
 from pathlib import Path
 
-TASK_WIDGETS = ("org.kde.plasma.icontasks", "org.kde.plasma.taskmanager", "org.glass2026.dock")
+TASK_WIDGETS = ("org.kde.plasma.icontasks", "org.kde.plasma.taskmanager", "org.moshajar.dock")
 # What installers before this script wrote over the user's own pins.
 OLD_DEFAULT = ("preferred://filemanager,preferred://browser,applications:org.kde.konsole.desktop,"
                "applications:org.kde.kate.desktop,applications:systemsettings.desktop")
@@ -90,11 +90,11 @@ def wallpapers(path):
 
 
 def uses_default(wallpaper):
-    """True for the wallpaper a theme brings, be it Glass 2026 or the old one."""
+    """True for the wallpaper a theme brings, be it Moshajar or the old one."""
     if wallpaper["plugin"] != "org.kde.image":
         return False
     image = next((values["Image"] for _, values in wallpaper["settings"] if values.get("Image")), "")
-    return not image or "/wallpapers/Glass2026" in image or image == "Glass2026"
+    return not image or "/wallpapers/Moshajar" in image or image == "Moshajar"
 
 
 def default_wallpaper(theme):

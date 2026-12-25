@@ -1,14 +1,14 @@
 {
     "KPackageStructure": "KWin/Effect",
     "KPlugin": {
-        "Authors": [{"Name": "KDE Glass 2026 contributors"}],
+        "Authors": [{"Name": "Moshajar contributors"}],
         "Category": "Appearance",
-        "Description": "Fades the app launcher of the Glass 2026 theme and keeps its dock steady",
+        "Description": "Fades the app launcher of the Moshajar theme and keeps its dock steady",
         "EnabledByDefault": true,
         "Icon": "preferences-system-windows-effect-fade",
-        "Id": "glass2026_motion",
+        "Id": "moshajar_motion",
         "License": "GPL-2.0-or-later",
-        "Name": "Glass 2026 Animations"
+        "Name": "Moshajar Animations"
     },
     "X-KDE-Ordering": 60,
     "X-Plasma-API": "javascript"

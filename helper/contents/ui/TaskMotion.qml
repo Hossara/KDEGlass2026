@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+// SPDX-FileCopyrightText: 2026 Moshajar contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma ComponentBehavior: Bound
 
@@ -38,7 +38,7 @@ Item {
     property var fresh: [] // tasks without a place so far
     property var births: new Map() // when tasks came, and whether they were just starting
 
-    objectName: "glass2026-motion"
+    objectName: "moshajar-motion"
     visible: false
     onListChanged: if (!list) destroy() // the task manager was removed
 
@@ -475,7 +475,7 @@ Item {
     // ------------------------------------------------------------ icons
 
     function nameOf(item: Item): var {
-        const mark = item.children.find(child => child.objectName === "glass2026-marks");
+        const mark = item.children.find(child => child.objectName === "moshajar-marks");
         return {appId: mark?.appId ?? "", url: mark?.url ?? item.url ?? ""};
     }
 

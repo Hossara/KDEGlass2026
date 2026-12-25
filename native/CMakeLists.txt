@@ -1,7 +1,7 @@
-# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
 # SPDX-License-Identifier: BSD-3-Clause
 cmake_minimum_required(VERSION 3.22)
-project(glass2026 VERSION 1.0.0 LANGUAGES CXX)
+project(moshajar VERSION 1.0.0 LANGUAGES CXX)
 
 option(BUILD_DECORATION "Build the window decoration" ON)
 option(BUILD_EFFECT "Build the KWin glass effect" ON)

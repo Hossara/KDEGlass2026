@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+// SPDX-FileCopyrightText: 2026 Moshajar contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma ComponentBehavior: Bound
 
@@ -22,7 +22,7 @@ Kicker.DashboardWindow {
     readonly property string query: field.text.trim()
     readonly property var results: query !== "" && runner.count > 0 ? runner.modelForRow(0) : null
 
-    title: "Glass 2026 Launcher" // the effect in motion/ knows the window by this name
+    title: "Moshajar Launcher" // the effect in motion/ knows the window by this name
     backgroundColor: "transparent"
     keyEventProxy: field
 

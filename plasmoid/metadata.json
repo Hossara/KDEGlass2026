@@ -1,13 +1,13 @@
 {
     "KPackageStructure": "Plasma/Applet",
     "KPlugin": {
-        "Authors": [{ "Name": "KDE Glass 2026 contributors" }],
+        "Authors": [{ "Name": "Moshajar contributors" }],
         "Category": "Windows and Tasks",
         "Description": "Application dock with icons that grow under the pointer",
-        "Icon": "preferences-system-windows",
-        "Id": "org.glass2026.dock",
+        "Icon": "moshajar",
+        "Id": "org.moshajar.dock",
         "License": "GPL-2.0-or-later",
-        "Name": "Glass Dock",
+        "Name": "Moshajar Dock",
         "Version": "1.0.0"
     },
     "X-Plasma-API-Minimum-Version": "6.0",

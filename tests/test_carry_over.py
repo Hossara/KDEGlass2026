@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 import json
 import os
@@ -68,17 +68,17 @@ class CarryOverTest(unittest.TestCase):
     def test_default_wallpaper_of_the_old_theme_is_kept(self):
         self.assertEqual(self.wallpapers(desktop(0, "org.kde.image")), {})
         self.assertIn("[Wallpaper]\nImage=Next\n", self.defaults)
-        self.assertNotIn("Image=Glass2026", self.defaults)
+        self.assertNotIn("Image=Moshajar", self.defaults)
 
     def test_wallpaper_replaced_by_an_earlier_install_comes_back(self):
         old = {"0": {"plugin": "org.kde.image", "settings": [[["General"], {"Image": "file:///mine.jpg"}]]}}
-        for image in ({}, {"Image": "file:///home/a/.local/share/wallpapers/Glass2026/"}):
+        for image in ({}, {"Image": "file:///home/a/.local/share/wallpapers/Moshajar/"}):
             self.assertEqual(self.wallpapers(desktop(0, "org.kde.image", **image),
                                              desktop(0, "org.kde.image", Image="file:///mine.jpg")), old)
 
     def test_glass_wallpaper(self):
         self.assertEqual(self.carry("wallpapers", desktop(0, "org.kde.image", Image="file:///a.jpg")), {})
-        self.assertIn("Image=Glass2026", self.defaults)
+        self.assertIn("Image=Moshajar", self.defaults)
 
     def test_pins_are_kept_for_each_screen(self):
         self.assertEqual(self.pins(panels((0, "org.kde.plasma.icontasks", "applications:a.desktop,applications:b.desktop"),
@@ -93,7 +93,7 @@ class CarryOverTest(unittest.TestCase):
         self.assertEqual(self.pins(panels((0, "org.kde.plasma.kickoff", None))), {})
 
     def test_pins_replaced_by_an_old_installer_come_back(self):
-        self.assertEqual(self.pins(panels((0, "org.kde.plasma.icontasks", OLD_DEFAULT), (1, "org.glass2026.dock", OLD_DEFAULT)),
+        self.assertEqual(self.pins(panels((0, "org.kde.plasma.icontasks", OLD_DEFAULT), (1, "org.moshajar.dock", OLD_DEFAULT)),
                                    panels((0, "org.kde.plasma.icontasks", "applications:mine.desktop"))),
                          {"0": "applications:mine.desktop", "1": "applications:mine.desktop"})
 

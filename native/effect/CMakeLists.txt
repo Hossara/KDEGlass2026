@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
 # SPDX-License-Identifier: BSD-3-Clause
 
 find_package(KWin REQUIRED COMPONENTS kwineffects)
@@ -17,17 +17,17 @@ endif()
 message(STATUS "Building the glass effect for KWin ${KWin_VERSION}")
 
 kconfig_add_kcfg_files(effect_config_SRCS glassconfig.kcfgc)
-kcoreaddons_add_plugin(glass2026
+kcoreaddons_add_plugin(moshajar
     SOURCES "${series_dir}/glass.cpp" "${series_dir}/glass.qrc" main.cpp ${effect_config_SRCS}
     INSTALL_NAMESPACE "kwin/effects/plugins")
-target_include_directories(glass2026 PRIVATE "${series_dir}" "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(glass2026 PRIVATE
+target_include_directories(moshajar PRIVATE "${series_dir}" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(moshajar PRIVATE
     KWin::kwin KF6::ConfigGui KF6::CoreAddons KF6::WindowSystem KDecoration3::KDecoration epoxy::epoxy XCB::XCB)
 
 kconfig_add_kcfg_files(kcm_config_SRCS glassconfig.kcfgc)
 qt_add_dbus_interface(kcm_config_SRCS ${KWIN_EFFECTS_INTERFACE} kwineffects_interface)
-kcoreaddons_add_plugin(kwin_glass2026_config
+kcoreaddons_add_plugin(kwin_moshajar_config
     SOURCES glass_config.cpp ${kcm_config_SRCS}
     INSTALL_NAMESPACE "kwin/effects/configs")
-target_link_libraries(kwin_glass2026_config PRIVATE
+target_link_libraries(kwin_moshajar_config PRIVATE
     KWin::kwin Qt6::Widgets Qt6::DBus KF6::ConfigGui KF6::ConfigWidgets KF6::CoreAddons KF6::KCMUtils)

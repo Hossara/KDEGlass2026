@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Packages and ready-made builds. Used by install.sh and the release workflow.
 # shellcheck shell=bash
@@ -28,7 +28,7 @@ plugin_archive() {
     kwin=$(kwin_version) || return 1
     source=$(cd "$ROOT" && find native -type f -not -path '*/__pycache__/*' | LC_ALL=C sort |
         xargs sha256sum | sha256sum | cut -c1-12)
-    echo "glass2026-$system-kwin$kwin-$(uname -m)-$source.tar.gz"
+    echo "moshajar-$system-kwin$kwin-$(uname -m)-$source.tar.gz"
 }
 
 install_build_packages() {

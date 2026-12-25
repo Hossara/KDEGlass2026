@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Run with: python3 -m unittest discover tests"""
 import configparser
@@ -50,7 +50,7 @@ class BuildTest(unittest.TestCase):
         """What the installer copies has to be removed again by the uninstaller."""
         self.check()
         owned = (ROOT / "scripts/common.sh").read_text().split("OWNED=(")[1].split(")")[0].split()
-        motion = "kwin/effects/glass2026_motion"
+        motion = "kwin/effects/moshajar_motion"
         self.assertIn(motion, owned)
         self.assertTrue(json.loads((self.out / motion / "metadata.json").read_text())["KPlugin"]["EnabledByDefault"])
         self.assertTrue((self.out / motion / "contents/code/main.js").exists())
@@ -99,7 +99,7 @@ class BuildTest(unittest.TestCase):
         for mode in theme.PALETTE:
             cp = configparser.ConfigParser(interpolation=None, strict=False)
             cp.optionxform = str
-            cp.read(self.out / f"color-schemes/Glass2026{mode}.colors")
+            cp.read(self.out / f"color-schemes/Moshajar{mode}.colors")
             for group in ("Window", "View", "Button", "Tooltip", "Header"):
                 section = cp[f"Colors:{group}"]
                 colors = ["#%02x%02x%02x" % tuple(map(int, section[k].split(",")[:3]))

@@ -1,5 +1,5 @@
 /*
-    SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+    SPDX-FileCopyrightText: 2026 Moshajar contributors
 
     SPDX-License-Identifier: GPL-2.0-or-later
 */
@@ -95,7 +95,7 @@ bool GlassSidebar::isWanted()
     const QString app = QCoreApplication::applicationName();
     const QString file = QCoreApplication::applicationFilePath().section(u'/', -1);
     return (app == QLatin1String("systemsettings") || file == QLatin1String("systemsettings") || isFileManager())
-        && KSharedConfig::openConfig(QStringLiteral("glass2026rc"))->group(QStringLiteral("Controls")).readEntry("Sidebar", true);
+        && KSharedConfig::openConfig(QStringLiteral("moshajarrc"))->group(QStringLiteral("Controls")).readEntry("Sidebar", true);
 }
 
 bool GlassSidebar::isFileManager()
@@ -128,7 +128,7 @@ void GlassSidebar::useScheme()
 {
     const KConfig globals(QStringLiteral("kdeglobals"));
     const QString name = globals.group(QStringLiteral("General")).readEntry("ColorScheme", QString());
-    const QString path = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("glass2026/") + name + (isFileManager() ? QStringLiteral("Files.colors") : QStringLiteral("Window.colors")));
+    const QString path = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("moshajar/") + name + (isFileManager() ? QStringLiteral("Files.colors") : QStringLiteral("Window.colors")));
     if (qApp->property("KDE_COLOR_SCHEME_PATH").toString() != path) {
         qApp->setProperty("KDE_COLOR_SCHEME_PATH", path.isEmpty() ? QVariant() : QVariant(path));
         if (m_window) {

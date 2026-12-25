@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Generate the KDE Glass 2026 theme files from glass.conf.
+"""Generate the Moshajar theme files from moshajar.conf.
 
 Only the Python standard library is used. The output directory mirrors
 $XDG_DATA_HOME, so installing is a plain copy.
@@ -16,8 +16,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "1.0.0"
-STYLE = "Glass2026"
-AUTHORS = [{"Name": "KDE Glass 2026 contributors"}]
+STYLE = "Moshajar"
+AUTHORS = [{"Name": "Moshajar contributors"}]
 
 # Neutral palettes. "bg" tints the glass, so it stays close to the wallpapers.
 PALETTE = {
@@ -28,9 +28,9 @@ PALETTE = {
         neg="#c9252d", neu="#9a5b00", pos="#1a7f37", visited="#7a3fc4",
     ),
     "Dark": dict(
-        window="#171a26", window_alt="#1e2231", view="#10131c", view_alt="#161a26",
-        button="#252a3b", button_alt="#2e3448", tooltip="#1d2130",
-        text="#f3f4fb", dim="#a3a9bd", header="#1c2030", header_inactive="#171a26",
+        window="#101a2f", window_alt="#16233d", view="#0a1222", view_alt="#0f1a2e",
+        button="#1d2c4a", button_alt="#26385b", tooltip="#15213a",
+        text="#eef3fc", dim="#9dabc6", header="#14203a", header_inactive="#101a2f",
         neg="#ff6961", neu="#ffb340", pos="#4cd97b", visited="#c59bff",
     ),
 }
@@ -97,14 +97,14 @@ LABELS = {
     "kde_style": ("Glass buttons and fields in KDE apps", "System Settings, Dolphin and others"),
     "floating_sidebar": ("Floating sidebar in System Settings and Dolphin", "Needs the glass buttons and fields"),
     "gtk_theme": ("Matching theme for GTK apps", ""),
-    "wallpaper": ("Use the Glass 2026 wallpaper", "Off keeps the wallpaper you have"),
+    "wallpaper": ("Use the Moshajar wallpaper", "Off keeps the wallpaper you have"),
 }
 CHOICE_LABELS = {
     "clear": "Clear", "frosted": "Frosted glass",
     "lights": "Red, yellow and green lights", "squares": "Grey squares", "glyphs": "Plain symbols",
     "breeze": "KDE Breeze", "floating": "Menu bar and floating dock", "attached": "Menu bar and attached dock",
     "taskbar": "One taskbar", "none": "None", "dodge": "When a window needs the space", "auto": "Always",
-    "glass": "Glass Launcher", "kde": "Plasma's Application Dashboard",
+    "glass": "Moshajar Launcher", "kde": "Plasma's Application Dashboard",
     "round": "Stay floating and round", "join": "Join the screen edge",
     "lamp": "Lamp", "squash": "Squash", "left": "Left", "right": "Right", "bottom": "Bottom",
 }
@@ -120,7 +120,7 @@ class SettingsError(Exception):
 
 
 def load_settings(path, overrides, user=None):
-    """Values of glass.conf, changed by the user's saved settings, changed by --set."""
+    """Values of moshajar.conf, changed by the user's saved settings, changed by --set."""
     base = read_settings(path, [])
     saved = []
     if user and user.exists():
@@ -140,11 +140,11 @@ def as_text(value):
 
 
 def save_settings(user, base, cfg):
-    """Keeps only what differs from glass.conf, so new defaults still arrive."""
+    """Keeps only what differs from moshajar.conf, so new defaults still arrive."""
     changed = [f"{key} = {as_text(value)}\n" for key, value in cfg.items() if value != base[key]]
     user.parent.mkdir(parents=True, exist_ok=True)
     temp = user.with_name(user.name + ".new")
-    temp.write_text("# Your KDE Glass 2026 settings, see glass.conf for all of them.\n[settings]\n" + "".join(changed),
+    temp.write_text("# Your Moshajar settings, see moshajar.conf for all of them.\n[settings]\n" + "".join(changed),
                     encoding="utf-8")
     temp.replace(user)
 
@@ -657,7 +657,7 @@ def plasma_style(cfg, out, style):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(str(svg), encoding="utf-8")
     write_json(base / "metadata.json", {
-        "KPlugin": {"Id": style, "Name": "Glass 2026", "Version": VERSION, "License": "GPL-2.0-or-later",
+        "KPlugin": {"Id": style, "Name": "Moshajar", "Version": VERSION, "License": "GPL-2.0-or-later",
                     "Description": "Clear glass panels and popups that follow the colour scheme",
                     "Authors": AUTHORS, "Category": ""},
         "X-Plasma-API": "5.0"})
@@ -725,7 +725,7 @@ def color_scheme(cfg, mode, out):
         group("Tooltip", c["tooltip"], c["window_alt"]),
         group("View", c["view"], c["view_alt"]),
         group("Window", c["window"], c["window_alt"]),
-        f"[General]\nColorScheme={name}\nName=Glass 2026 {mode}\nshadeSortColumn=true\n",
+        f"[General]\nColorScheme={name}\nName=Moshajar {mode}\nshadeSortColumn=true\n",
         "[KDE]\ncontrast=3\n",
         f"[WM]\nactiveBackground={rgb(c['header'])}\nactiveBlend={rgb(c['text'])}\n"
         f"activeForeground={rgb(c['text'])}\ninactiveBackground={rgb(c['header_inactive'])}\n"
@@ -742,7 +742,7 @@ def color_scheme(cfg, mode, out):
             if part.startswith(section):
                 part = re.sub(r"^(BackgroundNormal=.*)$", rf"\1,{round(alpha * 255)}", part, flags=re.M)
         clear.append(part)
-    path = out / "glass2026" / f"{name}Window.colors"
+    path = out / "moshajar" / f"{name}Window.colors"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(clear), encoding="utf-8")
 
@@ -763,7 +763,7 @@ def decoration_keys(cfg):
     if cfg["window_style"] == "breeze":
         keys = {"library": "org.kde.breeze", "theme": "Breeze"}
     else:
-        keys = {"library": "org.glass2026.decoration", "theme": "Glass 2026"}
+        keys = {"library": "org.moshajar.decoration", "theme": "Moshajar"}
     keys["ButtonsOnLeft"], keys["ButtonsOnRight"] = ("XIA", "H") if cfg["buttons"] == "left" else ("M", "HIAX")
     return keys
 
@@ -772,10 +772,10 @@ DOCK_APPS = ("preferred://filemanager,preferred://browser,applications:org.kde.k
              "applications:org.kde.kate.desktop,applications:systemsettings.desktop")
 
 # Shared by the layout of the global theme and by live changes to the panels.
-PANELS_JS = """// Generated by tools/build.py from glass.conf.
+PANELS_JS = """// Generated by tools/build.py from moshajar.conf.
 const opt = %(options)s;
-const TASKS = ["org.kde.plasma.icontasks", "org.glass2026.dock", "org.kde.plasma.taskmanager"];
-const HELPER = "org.glass2026.helper";
+const TASKS = ["org.kde.plasma.icontasks", "org.moshajar.dock", "org.kde.plasma.taskmanager"];
+const HELPER = "org.moshajar.helper";
 
 function configure(widget, settings) {
     for (const group in settings) {
@@ -797,19 +797,19 @@ function add(panel, type, settings) {
     return widget;
 }
 
-const LAUNCHERS = ["org.glass2026.launcher", "org.kde.plasma.kickerdash"];
+const LAUNCHERS = ["org.moshajar.launcher", "org.kde.plasma.kickerdash"];
 
 function launcherType() {
     return LAUNCHERS.find((type, i) => (i > 0 || opt.launcher === "glass") && knownWidgetTypes.indexOf(type) >= 0);
 }
 
 function dockType() {
-    return opt.magnify && knownWidgetTypes.indexOf("org.glass2026.dock") >= 0 ? "org.glass2026.dock"
+    return opt.magnify && knownWidgetTypes.indexOf("org.moshajar.dock") >= 0 ? "org.moshajar.dock"
                                                                               : "org.kde.plasma.icontasks";
 }
 
 function dockSettings() {
-    return dockType() === "org.glass2026.dock" ? {zoom: opt.zoom, spacing: opt.spacing}
+    return dockType() === "org.moshajar.dock" ? {zoom: opt.zoom, spacing: opt.spacing}
                                                : {iconSpacing: opt.pitch - opt.dockHeight, fill: false, maxStripes: 1};
 }
 
@@ -832,7 +832,7 @@ function addStatus(panel) {
         autoFontAndSize: false, fontFamily: "", fontSize: opt.clockSize, fontWeight: 500}});
 }
 
-const menu = {General: {icon: "start-here-kde-symbolic"}};
+const menu = {General: {icon: "moshajar-symbolic"}};
 
 function styleDock(panel) {
     if (opt.style !== "taskbar") {
@@ -964,6 +964,18 @@ function updateDock(panel, tasks) {
     helper(panel, helperSettings());
 }
 
+// The theme's own logo, unless another icon was chosen in Plasma.
+function updateMenu(panel) {
+    const widget = firstOf(panel, ["org.kde.plasma.kickoff"]);
+    if (widget && differs("logo")) {
+        widget.currentConfigGroup = ["General"];
+        if (["start-here-kde-symbolic", "start-here-kde"].includes(String(widget.readConfig("icon", "")))) {
+            configure(widget, menu);
+            widget.reloadConfig();
+        }
+    }
+}
+
 const oldPanels = panels();
 const kinds = oldPanels.map(panel => {
     const tasks = firstOf(panel, TASKS);
@@ -990,6 +1002,9 @@ if ((opt.style === "taskbar") !== kinds.includes("taskbar")) {
     });
 } else {
     oldPanels.forEach((panel, i) => {
+        if (kinds[i] === "bar" || kinds[i] === "taskbar") {
+            updateMenu(panel);
+        }
         if (kinds[i] === "bar") {
             if (differs("barHeight")) {
                 panel.height = opt.barHeight;
@@ -1016,7 +1031,7 @@ for (const desktop of wallpapers ? desktops() : []) {
     }
     desktop.reloadConfig();
 }
-print("glass2026 done");
+print("moshajar done");
 """
 
 
@@ -1026,18 +1041,18 @@ def global_theme(cfg, out, style):
                "magnify": cfg["dock_magnify"], "zoom": cfg["dock_zoom"], "apps": DOCK_APPS,
                "dockHeight": cfg["dock_height"], "barHeight": cfg["bar_height"],
                "spacing": cfg["dock_spacing"], "pitch": dock_metrics(cfg)["pitch"],
-               "maximized": cfg["dock_maximized"], "launcher": cfg["dock_launcher"], "wallpaper": cfg["wallpaper"],
+               "maximized": cfg["dock_maximized"], "launcher": cfg["dock_launcher"], "logo": 1, "wallpaper": cfg["wallpaper"],
                "clockSize": 10 if cfg["dock_style"] != "taskbar" else 12}
     panels = PANELS_JS % {"options": json.dumps(options, indent=4)}
-    write_json(out / "glass2026/panels.json", options)
-    (out / "glass2026/panels.js").write_text(panels + UPDATE_JS, encoding="utf-8")
+    write_json(out / "moshajar/panels.json", options)
+    (out / "moshajar/panels.js").write_text(panels + UPDATE_JS, encoding="utf-8")
     for mode in PALETTE:
-        ident = f"org.glass2026.{mode.lower()}.desktop"
+        ident = f"org.moshajar.{mode.lower()}.desktop"
         base = out / "plasma/look-and-feel" / ident
         (base / "contents/layouts").mkdir(parents=True, exist_ok=True)
         write_json(base / "metadata.json", {
             "KPackageStructure": "Plasma/LookAndFeel",
-            "KPlugin": {"Id": ident, "Name": f"Glass 2026 {mode}", "Version": VERSION, "Category": "",
+            "KPlugin": {"Id": ident, "Name": f"Moshajar {mode}", "Version": VERSION, "Category": "",
                         "Description": f"Liquid glass desktop, {mode.lower()} variant",
                         "License": "GPL-2.0-or-later", "Authors": AUTHORS},
             "X-KDE-ParentApp": "", "X-Plasma-APIVersion": "2"})
@@ -1067,11 +1082,11 @@ def runtime_settings(cfg, out):
     def put(file, group, **keys):
         rows.extend((file, group, key, str(value).lower() if isinstance(value, bool) else str(value))
                     for key, value in keys.items())
-    put("glass2026rc", "Window", ButtonStyle=cfg["window_style"], TitlebarOpacity=cfg["titlebar_opacity"],
+    put("moshajarrc", "Window", ButtonStyle=cfg["window_style"], TitlebarOpacity=cfg["titlebar_opacity"],
         Radius=cfg["window_radius"], Rim=cfg["rim"], ClearBar=cfg["bar_style"] == "clear", ShadowSize=cfg["shadow_size"],
         ShadowStrength=cfg["shadow_strength"])
-    put("glass2026rc", "Controls", Radius=cfg["control_radius"], Sidebar=cfg["floating_sidebar"])
-    put("kwinrc", "Effect-glass2026", BlurStrength=cfg["blur"], NoiseStrength=cfg["grain"],
+    put("moshajarrc", "Controls", Radius=cfg["control_radius"], Sidebar=cfg["floating_sidebar"])
+    put("kwinrc", "Effect-moshajar", BlurStrength=cfg["blur"], NoiseStrength=cfg["grain"],
         Refraction=cfg["refraction"], Bezel=cfg["edge_width"], EdgeLight=cfg["edge_light"],
         Dispersion=cfg["dispersion"], Saturation=cfg["saturation"])
     # Used when the compiled effect is not available.
@@ -1263,7 +1278,7 @@ def adwaita_css(cfg):
         return ":root {\n" + "".join(f"    --{k}: {v};\n" for k, v in values.items()) \
             + f"    --window-radius: {cfg['window_radius']}px;\n}}\n"
     light, dark = block("Light"), block("Dark")
-    return f"/* KDE Glass 2026 */\n{light}@media (prefers-color-scheme: dark) {{\n{dark}}}\n" \
+    return f"/* Moshajar */\n{light}@media (prefers-color-scheme: dark) {{\n{dark}}}\n" \
         + title_buttons(cfg, 4, "rgba(128,128,136,0.4)")
 
 
@@ -1276,7 +1291,7 @@ def gtk_theme(cfg, out):
         (folder / "gtk.css").write_text(gtk_css(cfg, "Light", major), encoding="utf-8")
         (folder / "gtk-dark.css").write_text(gtk_css(cfg, "Dark", major), encoding="utf-8")
     (base / "index.theme").write_text(
-        "[Desktop Entry]\nType=X-GNOME-Metatheme\nName=Glass 2026\nComment=Liquid glass theme\nEncoding=UTF-8\n\n"
+        "[Desktop Entry]\nType=X-GNOME-Metatheme\nName=Moshajar\nComment=Liquid glass theme\nEncoding=UTF-8\n\n"
         f"[X-GNOME-Metatheme]\nGtkTheme={STYLE}\nIconTheme=breeze\nCursorTheme=breeze_cursors\n", encoding="utf-8")
     (base / "libadwaita.css").write_text(adwaita_css(cfg), encoding="utf-8")
 
@@ -1285,7 +1300,7 @@ def gtk_theme(cfg, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=ROOT / "glass.conf")
+    parser.add_argument("--config", type=Path, default=ROOT / "moshajar.conf")
     parser.add_argument("--out", type=Path, default=ROOT / "build/share", help="output folder; it is replaced")
     parser.add_argument("--plasma-style", default=STYLE, metavar="NAME",
                         help="folder of the Plasma style; a new name makes a running Plasma load it")
@@ -1298,7 +1313,7 @@ def main():
     try:
         base, cfg = load_settings(args.config, args.overrides, args.user)
     except (SettingsError, configparser.Error, OSError) as error:
-        sys.exit(f"glass.conf: {error}")
+        sys.exit(f"moshajar.conf: {error}")
     if args.get:
         print(as_text(cfg.get(args.get)))
         return
@@ -1322,11 +1337,11 @@ def main():
         color_scheme(cfg, mode, out)
     global_theme(cfg, out, args.plasma_style)
     gtk_theme(cfg, out)
-    shutil.copytree(ROOT / "plasmoid", out / "plasma/plasmoids/org.glass2026.dock")
-    shutil.copytree(ROOT / "helper", out / "plasma/plasmoids/org.glass2026.helper")
-    shutil.copytree(ROOT / "launcher", out / "plasma/plasmoids/org.glass2026.launcher")
-    shutil.copytree(ROOT / "motion", out / "kwin/effects/glass2026_motion")
-    dock_ui = out / "plasma/plasmoids/org.glass2026.dock/contents/ui"
+    shutil.copytree(ROOT / "plasmoid", out / "plasma/plasmoids/org.moshajar.dock")
+    shutil.copytree(ROOT / "helper", out / "plasma/plasmoids/org.moshajar.helper")
+    shutil.copytree(ROOT / "launcher", out / "plasma/plasmoids/org.moshajar.launcher")
+    shutil.copytree(ROOT / "motion", out / "kwin/effects/moshajar_motion")
+    dock_ui = out / "plasma/plasmoids/org.moshajar.dock/contents/ui"
     for name in ("WindowDots.qml", "AppProgress.qml"):
         shutil.copy(ROOT / "helper/contents/ui" / name, dock_ui)
     # Plasma's own task manager knows about badges and progress. Its library is
@@ -1334,9 +1349,13 @@ def main():
     (dock_ui / "status").mkdir()
     for library in sorted(Path("/usr").glob("lib*/**/qt6/plugins/plasma/applets/org.kde.plasma.taskmanager.so"))[:1]:
         # Qt only takes a library from the same folder, with this prefix.
-        (dock_ui / "status/qmldir").write_text(f"module org.glass2026.status\nplugin {library.stem}\n", encoding="utf-8")
+        (dock_ui / "status/qmldir").write_text(f"module org.moshajar.status\nplugin {library.stem}\n", encoding="utf-8")
         (dock_ui / "status" / f"lib{library.name}").symlink_to(library)
     shutil.copytree(ROOT / "wallpapers", out / "wallpapers", ignore=shutil.ignore_patterns("*.py"))
+    for name, folder in (("moshajar", "scalable"), ("moshajar-settings", "scalable"), ("moshajar-symbolic", "symbolic")):
+        target = out / "icons/hicolor" / folder / "apps"
+        target.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / f"icons/{name}.svg", target)
     runtime_settings(cfg, out)
     print(f"Theme files written to {out}")
 

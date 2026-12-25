@@ -1,4 +1,8 @@
-# KDE Glass 2026
+![Moshajar](docs/banner.jpg)
+
+# Moshajar
+
+*Light comes through, details don't.*
 
 A liquid glass theme for KDE Plasma 6, in light and dark. Real blur with
 refraction at the edges, a soft frosted grain, a slim menu bar and a floating
@@ -21,9 +25,13 @@ What you get:
 - matching GTK 3 and GTK 4 themes, and colours for libadwaita apps
 - a settings app with a preview
 - glass buttons and fields in KDE apps, and a floating sidebar in System Settings
-- two wallpapers
+- a wallpaper of dunes, by day and by night
 
 Icons are KDE's own Breeze icons.
+
+Moshajar (مشجر, *mo-sha-jar*) is the Persian name of patterned window glass: it
+lets the light in and keeps what is behind it soft. The logo is a window of
+such glass.
 
 ## Install
 
@@ -80,12 +88,12 @@ that an earlier install replaced.
 
 ## Customise
 
-Open **Glass 2026 Settings** from the application menu. It shows every option
+Open **Moshajar Settings** from the application menu. It shows every option
 with a small preview, and applies it without a password.
 
 ![Settings app](docs/settings.png)
 
-Your choices are saved in `~/.config/glass2026.conf`, so they survive updates,
+Your choices are saved in `~/.config/moshajar.conf`, so they survive updates,
 reinstalls and deleting this folder. `./install.sh --reset` forgets them.
 
 The terminal does the same, and remembers what you set:
@@ -96,7 +104,7 @@ The terminal does the same, and remembers what you set:
 ./install.sh --set accent=#ff375f --set opacity=30
 ```
 
-All settings and their defaults are explained in [`glass.conf`](glass.conf).
+All settings and their defaults are explained in [`moshajar.conf`](moshajar.conf).
 
 | Setting | Choices |
 | --- | --- |
@@ -116,8 +124,8 @@ Changes are applied to the running desktop: your panels, widgets and pinned
 apps stay. Only switching to or from `taskbar` replaces the panels.
 
 Blur, refraction, edge light, colour fringing, saturation and grain can also be
-changed live in **System Settings > Window Management > Desktop Effects > Glass
-2026**, but applying the theme again sets them back to your saved settings.
+changed live in **System Settings > Window Management > Desktop Effects >
+Moshajar**, but applying the theme again sets them back to your saved settings.
 
 ### If you want it lighter on the GPU
 

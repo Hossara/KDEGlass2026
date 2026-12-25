@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+# SPDX-FileCopyrightText: 2026 Moshajar contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Shared by install.sh and uninstall.sh.
 # shellcheck shell=bash disable=SC2034
@@ -6,34 +6,38 @@
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}
 CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}
-STATE=${XDG_STATE_HOME:-$HOME/.local/state}/glass2026
-LIGHT=org.glass2026.light.desktop
-DARK=org.glass2026.dark.desktop
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/moshajar
+LIGHT=org.moshajar.light.desktop
+DARK=org.moshajar.dark.desktop
 
 # The compiled plugins, as listed in CMake's install manifest.
-PLUGIN_FILES='/((org\.glass2026\.decoration|glass2026|kwin_glass2026_config|glass2026-style)\.so|glass2026-settings)$'
+# The second name is the one the theme had before.
+PLUGIN_FILES='/((org\.(moshajar|glass2026)\.decoration|moshajar|glass2026|kwin_(moshajar|glass2026)_config|(moshajar|glass2026)-style)\.so|(moshajar|glass2026)-settings)$'
 
 # Folders and files the theme owns below $DATA.
 OWNED=(
     "plasma/look-and-feel/$LIGHT"
     "plasma/look-and-feel/$DARK"
-    plasma/plasmoids/org.glass2026.dock
-    plasma/plasmoids/org.glass2026.helper
-    plasma/plasmoids/org.glass2026.launcher
-    kwin/effects/glass2026_motion
-    color-schemes/Glass2026Light.colors
-    color-schemes/Glass2026Dark.colors
-    themes/Glass2026
-    glass2026/Glass2026LightWindow.colors
-    glass2026/Glass2026DarkWindow.colors
-    glass2026/Glass2026LightFiles.colors
-    glass2026/Glass2026DarkFiles.colors
-    wallpapers/Glass2026
+    plasma/plasmoids/org.moshajar.dock
+    plasma/plasmoids/org.moshajar.helper
+    plasma/plasmoids/org.moshajar.launcher
+    kwin/effects/moshajar_motion
+    color-schemes/MoshajarLight.colors
+    color-schemes/MoshajarDark.colors
+    themes/Moshajar
+    moshajar/MoshajarLightWindow.colors
+    moshajar/MoshajarDarkWindow.colors
+    moshajar/MoshajarLightFiles.colors
+    moshajar/MoshajarDarkFiles.colors
+    wallpapers/Moshajar
+    icons/hicolor/scalable/apps/moshajar.svg
+    icons/hicolor/scalable/apps/moshajar-settings.svg
+    icons/hicolor/symbolic/apps/moshajar-symbolic.svg
 )
 
 # The Plasma style has two names that take turns: a running Plasma loads a style
 # anew only when its name changes.
-STYLES=(Glass2026 Glass2026B)
+STYLES=(Moshajar MoshajarB)
 
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m==>\033[0m %s\n' "$*" >&2; }
@@ -56,11 +60,11 @@ dbus() { # service path method args...
 
 effect_loaded() {
     [ "$(gdbus call --session --dest org.kde.KWin --object-path /Effects \
-        --method org.kde.kwin.Effects.isEffectLoaded glass2026 2>/dev/null)" = "(true,)" ]
+        --method org.kde.kwin.Effects.isEffectLoaded moshajar 2>/dev/null)" = "(true,)" ]
 }
 
 clear_theme_cache() {
-    rm -f "$CACHE"/plasma_theme_Glass2026*.kcache "$CACHE"/plasma-svgelements*
+    rm -f "$CACHE"/plasma_theme_Moshajar*.kcache "$CACHE"/plasma-svgelements*
 }
 
 shell_uses_systemd() {

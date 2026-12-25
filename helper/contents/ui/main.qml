@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 KDE Glass 2026 contributors
+// SPDX-FileCopyrightText: 2026 Moshajar contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import QtQuick
@@ -103,7 +103,7 @@ PlasmoidItem {
             onCurrentAppIdChanged: if (currentAppId !== "") appId = currentAppId
             onCurrentUrlChanged: if (currentUrl !== "") url = currentUrl
 
-            objectName: "glass2026-marks"
+            objectName: "moshajar-marks"
             anchors.fill: parent
 
             WindowDots {
@@ -136,7 +136,7 @@ PlasmoidItem {
     // App icons come and go smoothly. New ones are ready before they are drawn.
     function animateTasks(list: Item): void {
         const repeater = list.children.find(child => "itemAt" in child && "count" in child);
-        if (repeater && frame && !root.children.some(child => child.objectName === "glass2026-motion" && child.list === list)) {
+        if (repeater && frame && !root.children.some(child => child.objectName === "moshajar-motion" && child.list === list)) {
             repeater.itemAdded.connect((index, item) => adjust(item, 5)); // before the motion starts
             motionType.createObject(root, {list: list, repeater: repeater, frame: frame});
         }
@@ -181,11 +181,11 @@ PlasmoidItem {
             item.roundToIconSize = false;
         }
         if ("smartLauncherItem" in item && "childCount" in item && !item.inPopup) {
-            if (!item.children.some(child => child.objectName === "glass2026-marks")) {
+            if (!item.children.some(child => child.objectName === "moshajar-marks")) {
                 marks.createObject(item);
             }
         }
-        if (("stripeCount" in item && "animationsRunning" in item) || item.objectName === "glass2026-strip") {
+        if (("stripeCount" in item && "animationsRunning" in item) || item.objectName === "moshajar-strip") {
             animateTasks(item);
         }
         // The row of tasks, and the outer items of a widget, which are filled later.
