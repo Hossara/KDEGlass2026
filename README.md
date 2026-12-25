@@ -2,14 +2,14 @@
 
 # Moshajar
 
-*Light comes through, details don't.*
+*Your beautiful new desktop, made of light and glass.*
 
 A liquid glass theme for KDE Plasma 6, in light and dark. Real blur with
 refraction at the edges, a soft frosted grain, a slim menu bar and a floating
 dock.
 
 ![Dark](docs/dark.jpg)
-![Light, with the magnifying dock](docs/light.jpg)
+![Light](docs/light.jpg)
 
 What you get:
 
