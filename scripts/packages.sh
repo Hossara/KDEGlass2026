@@ -4,7 +4,7 @@
 # shellcheck shell=bash
 
 # shellcheck disable=SC2034
-RELEASES=${GLASS_RELEASES:-https://github.com/hossara/kdeglass2026/releases/download/plugins}
+RELEASES=${GLASS_RELEASES:-https://github.com/Hossara/moshajar/releases/download/plugins}
 
 package_system() {
     if command -v dnf >/dev/null; then echo dnf

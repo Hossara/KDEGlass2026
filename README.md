@@ -39,8 +39,8 @@ You need Plasma 6.6, 6.7 or 6.8 for the liquid glass effect: Ubuntu / Kubuntu 26
 and 26.10, or Fedora KDE 43 and 44.
 
 ```sh
-git clone https://github.com/hossara/kdeglass2026.git
-cd kdeglass2026
+git clone https://github.com/Hossara/moshajar.git
+cd moshajar
 ./install.sh
 ```
 
