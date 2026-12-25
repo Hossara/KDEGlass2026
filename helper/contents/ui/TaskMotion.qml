@@ -7,124 +7,516 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
 /**
- * Lets app icons grow into the dock and shrink out of it. Plasma's row of tasks
- * adds and removes them at once. While one moves, its place in the row is made
- * smaller with negative margins, and a removed one leaves a gap that closes.
+ * Lets app icons grow into the dock and shrink out of it.
+ *
+ * A new size for the panel's window takes KWin, Plasma and every desktop some
+ * work, too much to do it for each frame. So the window changes once: before
+ * the motion when the dock gets longer, after it when it gets shorter. In
+ * between everything keeps an absolute place, whatever the layouts do, and is
+ * moved there with transforms, which cost next to nothing.
+ *
+ * Places are measured from the point of the window that stays where it is on
+ * the screen, which is the middle for a centred dock.
  */
 Item {
     id: root
 
-    required property Item list // Plasma's row of tasks
+    required property Item list // the row of tasks
     required property Item repeater
+    required property Item frame // the panel's outermost item
     required property bool vertical
 
+    readonly property int duration: Kirigami.Units.longDuration * 1.4
     property bool armed: false
-    property var moves: []
-    property var row: [0, 0] // how many tasks its length is for, and what is added to that
-    property bool changing: false // all of a change is applied in one step
-    readonly property int duration: Kirigami.Units.longDuration * 1.3
+    property bool active: false
+    property var base: null // how things were before the first change
+    property int held: 0 // how many tasks the window has room for
+    property real progress: 0
+    property string waiting // for the window to "grow" or "shrink", or the layouts to "settle"
+    property bool moves: false // still has to start
+    property var puffs: [] // icons that grow or shrink
+    property var fresh: [] // tasks without a place so far
 
     objectName: "glass2026-motion"
-    onListChanged: if (!list) destroy() // the task manager was removed
     visible: false
+    onListChanged: if (!list) destroy() // the task manager was removed
+
+    readonly property real space: (vertical ? frame?.height : frame?.width) ?? 0
+    readonly property real anchor: (base?.fixed ?? 0.5) * space
+    readonly property bool singleRow: (vertical ? list?.columns : list?.rows) === 1
 
     // Nothing moves while the panel is being built.
     Timer {
         interval: 3000
         running: true
-        onTriggered: {
-            root.apply();
-            root.armed = true;
+        onTriggered: root.armed = true
+    }
+
+    // ------------------------------------------------------------ measuring
+
+    // Where the layouts have put an item, without transforms.
+    function layoutPlace(item: Item): real {
+        let sum = 0;
+        for (let at = item; at && at !== frame; at = at.parent) {
+            sum += vertical ? at.y : at.x;
+        }
+        return sum;
+    }
+    function sizeOf(item: Item): real {
+        return vertical ? item.height : item.width;
+    }
+    function background(): Item {
+        // The other backgrounds fill the one with the real size.
+        for (const child of frame?.children ?? []) {
+            const target = child.anchors.fill;
+            if (target && target.parent === frame && "imagePath" in target) {
+                return target;
+            }
+        }
+        return null;
+    }
+
+    function measure(count: int, except: Item, oldIndex: var): var {
+        const tasks = [];
+        for (let i = 0; i < repeater.count; ++i) {
+            const task = repeater.itemAt(i);
+            if (task && task !== except) {
+                tasks.push({item: task, index: oldIndex(i)});
+            }
+        }
+        const cell = tasks.length > 0 ? taskSizeOf(tasks[0].item) : 0;
+        // Not when there is too little space and the icons are smaller than they want to be.
+        if (cell <= 0 || !singleRow || Math.abs(sizeOf(tasks[0].item) - cell) > 1.5) {
+            return null;
+        }
+        let widget = list;
+        while (widget && !widget.applet) { // the item that holds a widget in the panel
+            widget = widget.parent;
+        }
+        const back = background();
+        if (!widget || !back) {
+            return null;
+        }
+        const layout = frame.containment?.Layout;
+        const grows = !(vertical ? layout?.fillHeight : layout?.fillWidth);
+        const side = frame.Window.window?.alignment ?? Qt.AlignCenter;
+        const fixed = !grows || side & (Qt.AlignLeft | Qt.AlignTop) ? 0 : side & (Qt.AlignRight | Qt.AlignBottom) ? 1 : 0.5;
+        const from = fixed * space;
+        const own = layoutPlace(widget);
+        const pitch = sizeOf(tasks[0].item); // a full taskbar squeezes them a little
+        // The magnifying dock has already moved its icons to their new places.
+        const moved = "held" in list;
+        const first = layoutPlace(tasks[0].item) - from - (moved ? tasks[0].item.index : tasks[0].index) * pitch;
+        const others = widget.parent.children.filter(item => item !== widget && item.visible && sizeOf(item) > 0)
+            .map(item => ({item: item, place: layoutPlace(item) - from, after: layoutPlace(item) > own,
+                           flexible: vertical ? item.Layout.fillHeight : item.Layout.fillWidth}));
+        // How much of a new length goes to the start, and what moves along.
+        let share = fixed;
+        if (!grows) {
+            const before = others.some(other => other.flexible && !other.after);
+            const after = others.some(other => other.flexible && other.after);
+            share = before ? (after ? 0.5 : 1) : 0;
+            for (const other of others) {
+                const between = item => other.after ? item.after && item.place <= other.place
+                                                    : !item.after && item.place >= other.place;
+                other.still = others.some(item => item.flexible && between(item));
+            }
+        }
+        return {
+            share: share, count: count, cell: cell, pitch: pitch, first: first, grows: grows, fixed: fixed,
+            tasks: tasks.map(({item, index}) => ({item: item, place: moved ? first + index * pitch : layoutPlace(item) - from})),
+            others: others,
+            back: back, backPlace: (vertical ? back.y : back.x) - from, backSize: sizeOf(back),
+            space: space
+        };
+    }
+
+    // ------------------------------------------------------------ places
+
+    // Moves one item to its absolute place.
+    Component {
+        id: shiftType
+
+        Translate {
+            id: shift
+            required property Item item
+            property bool used: false
+            property real from: 0
+            property real to: 0
+            readonly property real shown: from + (to - from) * root.progress
+            readonly property real layoutPlace: root.active && used ? root.layoutPlace(item) : 0
+            readonly property real offset: root.active && used ? shown + root.anchor - layoutPlace : 0
+            x: root.vertical ? 0 : offset
+            y: root.vertical ? offset : 0
+        }
+    }
+    property var shifts: new Map()
+    function shiftOf(item: Item): var {
+        let shift = shifts.get(item);
+        if (!shift) {
+            shift = shiftType.createObject(item, {item: item});
+            item.transform.push(shift);
+            shifts.set(item, shift);
+            item.Component.destruction.connect(() => root?.shifts.delete(item));
+        }
+        return shift;
+    }
+    function put(item: Item, place: real): void {
+        const shift = shiftOf(item);
+        shift.from = shift.to = place;
+        shift.used = true;
+    }
+
+    property real backFrom: 0
+    property real backTo: 0
+    property real sizeFrom: 0
+    property real sizeTo: 0
+    readonly property bool backMoves: active && (base?.grows ?? false)
+    readonly property int backStart: Math.round(backFrom + (backTo - backFrom) * progress + anchor)
+    readonly property int backEnd: Math.round(backFrom + sizeFrom + (backTo + sizeTo - backFrom - sizeFrom) * progress + anchor)
+    Binding {
+        target: root.base?.back ?? null
+        property: root.vertical ? "y" : "x"
+        value: root.backStart
+        when: root.backMoves
+        restoreMode: Binding.RestoreBinding
+    }
+    Binding {
+        target: root.base?.back ?? null
+        property: root.vertical ? "height" : "width"
+        value: root.backEnd - root.backStart
+        when: root.backMoves
+        restoreMode: Binding.RestoreBinding
+    }
+
+    // KWin gets the area to blur up to a frame before the picture that goes with
+    // it. When the background grows, it is drawn as large as it will be by then,
+    // or the blur would shine out at its ends.
+    FrameAnimation {
+        id: clock
+        running: slide.running && root.sizeTo > root.sizeFrom
+    }
+    readonly property real lead: clock.running
+        ? Math.min(0.2, Math.PI * Math.sqrt(Math.max(0, progress * (1 - progress))) * clock.frameTime * 1000 / duration) : 0
+    Scale {
+        id: ahead
+        readonly property real startMoves: Math.max(0, root.backFrom - root.backTo) * root.lead
+        readonly property real endMoves: Math.max(0, root.backTo + root.sizeTo - root.backFrom - root.sizeFrom) * root.lead
+        readonly property real length: Math.max(1, root.backEnd - root.backStart)
+        readonly property real factor: root.backMoves ? (length + startMoves + endMoves) / length : 1
+        readonly property real middle: startMoves + endMoves > 0 ? length * startMoves / (startMoves + endMoves) : 0
+        xScale: root.vertical ? 1 : factor
+        yScale: root.vertical ? factor : 1
+        origin.x: root.vertical ? 0 : middle
+        origin.y: root.vertical ? middle : 0
+    }
+    Component.onCompleted: background()?.transform.push(ahead)
+
+    // Plasma tells KWin what to blur when the background changes its size, but
+    // not when it only moves.
+    Connections {
+        target: root.background()
+        function onXChanged(): void {
+            root.frame.panelMaskChanged();
+        }
+        function onYChanged(): void {
+            root.frame.panelMaskChanged();
         }
     }
 
-    // Plasma makes the row longer at once when a task is added. The panel would
-    // move to its new place before the motion starts, so the length is set here.
-    readonly property real cell: {
+    // The length of the row decides the length of the panel. Plasma's own value
+    // is off for a moment whenever a task comes or goes, so it is always set here.
+    readonly property real taskSize: {
         const first = repeater?.count > 0 ? repeater.itemAt(0) : null;
-        const size = first ? (vertical ? first.Layout.maximumHeight : first.Layout.maximumWidth) : 0;
-        return isFinite(size) ? size : 0;
+        return first ? taskSizeOf(first) : 0;
     }
-    readonly property bool singleRow: (vertical ? list?.columns : list?.rows) === 1
+    function taskSizeOf(task: Item): real {
+        const most = vertical ? task.Layout.maximumHeight : task.Layout.maximumWidth;
+        return isFinite(most) && most > 0 ? most : sizeOf(task);
+    }
     Binding {
-        target: root.list?.Layout ?? null
+        target: root.list && !("held" in root.list) ? root.list.Layout : null
         property: root.vertical ? "maximumHeight" : "maximumWidth"
-        value: Math.round(root.row[0] * root.cell) + root.row[1]
-        when: root.armed && root.singleRow && root.cell > 0 && root.row[0] > 0
+        value: Math.round(root.active ? root.held * root.base.cell : (root.repeater?.count ?? 0) * root.taskSize)
+        when: root.armed && root.singleRow && (root.active || root.taskSize > 0)
         restoreMode: Binding.RestoreBinding
     }
+    Binding {
+        target: root.list && "held" in root.list ? root.list : null
+        property: "held"
+        value: root.held
+        when: root.active
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
+    // ------------------------------------------------------------ changes
 
     Connections {
         target: root.repeater
         function onItemAdded(index: int, item: Item): void {
-            root.changing = true;
-            root.added(index, item);
-            root.changing = false;
-            root.apply();
+            if (root.prepare(root.repeater.count - 1, item, i => i > index ? i - 1 : i)) {
+                root.added(index, item);
+            }
         }
         function onItemRemoved(index: int, item: Item): void {
-            root.changing = true;
-            root.removed(index, item);
-            root.changing = false;
-            root.apply();
+            if (root.prepare(root.repeater.count + 1, null, i => i >= index ? i + 1 : i)) {
+                root.removed(index, item);
+            }
         }
     }
 
-    // A pinned app that starts is a new task in place of the old one, and so is
-    // the window of an app that was starting. The new one goes on where the old was.
-    function markOf(item: Item): var {
-        return item.children.find(child => child.objectName === "glass2026-marks") ?? null;
-    }
-    function sameApp(move: var, item: Item, index: int): bool {
-        // "The default file manager" and Dolphin have different names, but the
-        // one takes the place of the other in the same moment.
-        const neighbours = [index - 1, index, index + 1].map(i => repeater.itemAt(i));
-        if (Date.now() - move.began < 60 && neighbours.includes(move.item)) {
-            return true;
+    // Keeps everything where it is. The layouts have not reacted yet.
+    function prepare(count: int, except: Item, oldIndex: var): bool {
+        if (!armed || duration <= 1 || !frame.Window.window?.visible) {
+            return false;
         }
-        const mark = markOf(item);
-        return !!mark && ((move.appId !== "" && move.appId === mark.appId) || (move.url !== "" && move.url === mark.url));
+        if (!active) {
+            base = measure(count, except, oldIndex);
+            if (!base) {
+                return false;
+            }
+            held = count;
+            progress = 0;
+            for (const {item, place} of base.tasks.concat(base.others)) {
+                put(item, place);
+            }
+            backFrom = backTo = base.backPlace;
+            sizeFrom = sizeTo = base.backSize;
+            active = true;
+        }
+        holdStill();
+        Qt.callLater(retarget);
+        return true;
     }
 
-    function possible(): bool {
-        return armed && singleRow && duration > 1 && moves.length < 4;
+    // Else Plasma lets every task chase its place on its own.
+    function holdStill(): void {
+        for (let i = 0; i < repeater.count; ++i) {
+            const task = repeater.itemAt(i);
+            if (task && "completed" in task) {
+                task.completed = false;
+            }
+        }
     }
 
-    function added(index: int, item: Item): void {
-        const old = moves.find(move => move.gap && sameApp(move, item, index));
-        const amount = old ? old.amount : 0;
-        old?.finish();
-        if (amount > 0.98 || !possible()) {
+    // Where everything belongs with the tasks there are now.
+    function retarget(): void {
+        if (!active || !list) {
             return;
         }
-        const size = vertical ? item.Layout.maximumHeight : item.Layout.maximumWidth;
-        if (isFinite(size) && size > 0) {
-            begin(item, item, size, amount, false, false);
+        const count = repeater.count;
+        const more = (count - base.count) * base.pitch;
+        // Plasma makes the icons smaller or adds a row when there is no space.
+        const limit = vertical ? frame.Screen.height : frame.Screen.width;
+        if (count === 0 || !singleRow || (base.grows && base.space + more > limit)) {
+            finish();
+            return;
         }
-    }
-
-    function removed(index: int, item: Item): void {
-        const amount = moves.find(move => move.item === item && !move.gap)?.amount ?? 1;
-        for (const move of moves.filter(move => move.item === item)) {
-            move.finish();
+        holdStill();
+        const begin = base.first - base.share * more;
+        const goals = [];
+        for (let i = 0; i < count; ++i) {
+            const task = repeater.itemAt(i);
+            if (task) {
+                goals.push([shiftOf(task), begin + i * base.pitch]);
+                if (fresh.includes(task)) {
+                    put(task, begin + i * base.pitch);
+                }
+            }
         }
-        const fresh = moves.find(move => !move.gap && sameApp(move, item, index));
-        if (fresh) {
-            if (amount > 0.98) {
-                fresh.finish();
-            } else {
-                fresh.goOn(amount);
+        fresh = [];
+        for (const {item, place, after, still} of base.others) {
+            if (item) {
+                goals.push([shiftOf(item), still ? place : place + ((after ? 1 : 0) - base.share) * more]);
+            }
+        }
+        const same = goals.every(([shift, place]) => shift.used && Math.abs(shift.to - place) < 0.5)
+            && Math.abs(sizeTo - base.backSize - more) < 0.5;
+        if (same) {
+            // One task took the place of another.
+            if (waiting === "" || waiting === "settle") {
+                start();
             }
             return;
         }
-        if (amount < 0.02 || !possible()) {
+        // From here on, wherever things are at the moment.
+        const now = progress;
+        slide.stop();
+        for (const [shift, place] of goals) {
+            shift.from = shift.from + (shift.to - shift.from) * now;
+            shift.to = place;
+        }
+        const back = backFrom + (backTo - backFrom) * now;
+        const size = sizeFrom + (sizeTo - sizeFrom) * now;
+        backFrom = back;
+        sizeFrom = size;
+        backTo = base.backPlace - base.fixed * more;
+        sizeTo = base.backSize + more;
+        progress = 0;
+        moves = true;
+        if (count > held) {
+            held = count;
+            waiting = base.grows ? "grow" : "";
+        } else if (waiting !== "grow") {
+            waiting = "";
+        }
+        if (waiting === "") {
+            start();
+        } else {
+            patience.restart();
+        }
+    }
+
+    function start(): void {
+        waiting = "";
+        if (moves) {
+            moves = false;
+            slide.restart();
+        }
+        for (const puff of puffs) {
+            puff.start();
+        }
+        check();
+    }
+
+    NumberAnimation {
+        id: slide
+        target: root
+        property: "progress"
+        from: 0
+        to: 1
+        duration: root.duration
+        easing.type: Easing.InOutSine
+        onFinished: root.check()
+    }
+
+    // Is all done?
+    function check(): void {
+        if (!active || waiting !== "" || slide.running || puffs.length > 0) {
             return;
         }
-        const next = [repeater.itemAt(index), repeater.itemAt(index + 1)].find(other => other && other !== item);
-        const neighbour = next ?? repeater.itemAt(index - 1);
-        if (neighbour) {
-            begin(neighbour, item, vertical ? item.height : item.width, amount, true, !next);
+        if (base.grows && held !== repeater.count) {
+            held = repeater.count;
+            waiting = "shrink";
+            patience.restart();
+        } else {
+            waiting = "settle";
+            settled.restart();
         }
+    }
+
+    onSpaceChanged: {
+        if (waiting === "grow") {
+            Qt.callLater(start);
+        } else if (waiting === "shrink") {
+            settled.restart();
+        }
+    }
+    Timer { // if the window keeps its size for some reason
+        id: patience
+        interval: 200
+        onTriggered: {
+            if (root.waiting === "grow") {
+                root.start();
+            } else if (root.waiting === "shrink") {
+                root.finish();
+            }
+        }
+    }
+    Timer { // the layouts need a moment for the new size
+        id: settled
+        interval: 50
+        onTriggered: if (root.waiting === "shrink" || root.waiting === "settle") root.finish()
+    }
+
+    function finish(): void {
+        waiting = "";
+        slide.stop();
+        for (const puff of puffs.slice()) {
+            puff.end();
+        }
+        moves = false;
+        fresh = [];
+        active = false;
+        for (const shift of shifts.values()) {
+            shift.used = false;
+        }
+        for (let i = 0; i < (repeater?.count ?? 0); ++i) {
+            const task = repeater.itemAt(i);
+            if (task && "oldX" in task) {
+                // -1 is Plasma's own value for a task that has no place yet.
+                task.oldX = task.width > 0 ? task.x : -1;
+                task.oldY = task.width > 0 ? task.y : -1;
+                task.completed = true;
+            }
+        }
+        base = null;
+    }
+
+    // ------------------------------------------------------------ icons
+
+    function nameOf(item: Item): var {
+        const mark = item.children.find(child => child.objectName === "glass2026-marks");
+        return {appId: mark?.appId ?? "", url: mark?.url ?? item.url ?? ""};
+    }
+
+    // A pinned app that starts is a new task in place of the old one, and so is
+    // the window of an app that was starting. The default file manager even has
+    // another name than Dolphin, so the same place in the same moment counts too.
+    function samePuff(gap: bool, name: var, index: int): var {
+        return puffs.find(puff => puff.gap === gap
+            && ((name.appId !== "" && puff.name.appId === name.appId) || (name.url !== "" && puff.name.url === name.url)
+                || (Math.abs(puff.index - index) < 2 && Date.now() - puff.began < 60)));
+    }
+
+    function added(index: int, item: Item): void {
+        const name = nameOf(item);
+        const old = samePuff(true, name, index);
+        const amount = old?.amount ?? 0;
+        if (old) {
+            put(item, old.place - base.pitch / 2);
+            old.end();
+        } else {
+            put(item, base.first + index * base.pitch);
+        }
+        fresh = fresh.concat([item]);
+        // Kept even when it is complete, to know what to do if the old one goes only now.
+        puffs = puffs.concat([puffType.createObject(root, {
+            item: item, gap: false, amount: amount, index: index, name: name, place: 0
+        })]);
+    }
+
+    function removed(index: int, item: Item): void {
+        if (!shiftOf(item).used) {
+            put(item, base.first + index * base.pitch);
+        }
+        const own = puffs.find(puff => puff.item === item);
+        const amount = own?.amount ?? 1;
+        own?.end();
+        const name = nameOf(item);
+        const other = samePuff(false, name, index);
+        if (other) {
+            const shift = shiftOf(item);
+            if (other.item && shift.used) {
+                put(other.item, shift.shown);
+            }
+            other.goOn(amount);
+            return;
+        }
+        const icon = iconOf(item);
+        const shift = shiftOf(item);
+        const place = shift.shown + base.pitch / 2;
+        const middle = icon?.mapToItem(frame, icon.width / 2, icon.height / 2);
+        const puff = puffType.createObject(root, {
+            item: null, gap: true, amount: amount, index: index, name: name, place: place
+        });
+        if (icon && middle) {
+            puff.ghost = ghostType.createObject(frame, {
+                source: icon.source, size: Math.min(icon.width, icon.height) * (icon.scale || 1), puff: puff,
+                across: vertical ? middle.x : middle.y
+            });
+        }
+        puffs = puffs.concat([puff]);
     }
 
     function iconOf(item: Item): Item {
@@ -140,155 +532,91 @@ Item {
         return null;
     }
 
-    function begin(item: Item, app: Item, size: real, amount: real, gap: bool, after: bool): void {
-        const mark = markOf(app);
-        const move = moveType.createObject(root, {
-            item: item,
-            size: size,
-            amount: amount,
-            gap: gap,
-            after: after,
-            appId: mark?.appId ?? "",
-            url: mark?.url ?? ""
-        });
-        if (gap) {
-            const icon = iconOf(app);
-            if (icon) {
-                move.ghost = ghostType.createObject(item, {source: icon.source, size: Math.min(icon.width, icon.height), move: move});
-            }
-        }
-        moves = moves.concat([move]);
-        apply();
-        move.start();
-    }
-
-    // Sets the margins of all tasks for the current moment.
-    function apply(): void {
-        if (changing) {
-            return;
-        }
-        const margins = new Map();
-        let sum = 0;
-        for (const move of moves) {
-            if (!move.item) {
-                continue;
-            }
-            const space = margins.get(move.item) ?? [0, 0];
-            // An even number of pixels keeps a centred dock from trembling.
-            const shown = 2 * Math.round(move.size * move.amount / 2);
-            if (move.gap) {
-                space[move.after ? 1 : 0] += shown;
-                sum += shown;
-            } else {
-                const cut = move.size - shown;
-                space[0] -= cut / 2;
-                space[1] -= cut / 2;
-                sum -= cut;
-                move.item.scale = 0.3 + 0.7 * move.amount;
-                move.item.opacity = move.amount;
-            }
-            margins.set(move.item, space);
-        }
-        for (let i = 0; i < repeater.count; ++i) {
-            const task = repeater.itemAt(i);
-            if (!task) {
-                continue;
-            }
-            const [before, behind] = margins.get(task) ?? [0, 0];
-            if (vertical) {
-                task.Layout.topMargin = before;
-                task.Layout.bottomMargin = behind;
-            } else {
-                task.Layout.leftMargin = before;
-                task.Layout.rightMargin = behind;
-            }
-            // Plasma would let every task chase its place on its own.
-            if (moves.length > 0) {
-                task.completed = false;
-            } else if (!task.completed) {
-                // -1 is Plasma's own value for a task that has no place yet.
-                task.oldX = task.width > 0 ? task.x : -1;
-                task.oldY = task.width > 0 ? task.y : -1;
-                task.completed = true;
-            }
-        }
-        row = [repeater.count, sum];
-    }
-
-    function finished(move: var): void {
-        if (move.item && !move.gap) {
-            move.item.scale = 1;
-            move.item.opacity = 1;
-        }
-        move.ghost?.destroy();
-        moves = moves.filter(other => other !== move);
-        apply();
-        move.destroy();
-    }
-
     Component {
-        id: moveType
+        id: puffType
 
         QtObject {
-            id: move
+            id: puff
 
             required property Item item
-            required property real size
             required property bool gap
-            required property bool after
-            required property string appId
-            required property string url
+            required property real amount
+            required property int index
+            required property var name
+            required property real place // the middle of an icon that goes
             readonly property real began: Date.now()
             property Item ghost: null
-            property bool done: false
-            required property real amount
+            property bool ended: false
 
-            onAmountChanged: root.apply()
+            onAmountChanged: show()
+            Component.onCompleted: show()
 
+            function show(): void {
+                if (item && !ended) {
+                    item.scale = 0.3 + 0.7 * amount;
+                    item.opacity = amount;
+                }
+            }
             function start(): void {
-                animation.start();
+                if (!animation.running) {
+                    animation.start();
+                }
             }
             function goOn(from: real): void {
+                const running = animation.running;
                 animation.stop();
                 amount = from;
-                animation.start();
-            }
-            function finish(): void {
-                if (!done) {
-                    done = true;
-                    animation.stop();
-                    root.finished(move);
+                if (running) {
+                    animation.start();
                 }
+            }
+            function end(): void {
+                if (ended) {
+                    return;
+                }
+                ended = true;
+                animation.stop();
+                if (item) {
+                    item.scale = 1;
+                    item.opacity = 1;
+                }
+                ghost?.destroy();
+                root.puffs = root.puffs.filter(other => other !== puff);
+                puff.destroy();
             }
 
             readonly property NumberAnimation animation: NumberAnimation {
-                target: move
+                target: puff
                 property: "amount"
-                to: move.gap ? 0 : 1
+                to: puff.gap ? 0 : 1
                 duration: root.duration
-                easing.type: Easing.InOutSine
-                onFinished: move.finish()
+                easing.type: puff.gap ? Easing.OutSine : Easing.InOutSine
+                onFinished: {
+                    puff.end();
+                    root.check();
+                }
             }
         }
     }
 
-    // The icon of an app that is gone, in the middle of its closing gap.
+    // The icon of an app that is gone.
     Component {
         id: ghostType
 
         Kirigami.Icon {
-            required property var move
+            required property var puff
             required property real size
-            readonly property real middle: (move.after ? 1 : -1) * move.size * move.amount / 2
+            required property real across
+            readonly property real along: (puff?.place ?? 0) + root.anchor
 
-            x: root.vertical ? (parent.width - width) / 2 : (move.after ? parent.width : 0) + middle - width / 2
-            y: root.vertical ? (move.after ? parent.height : 0) + middle - height / 2 : (parent.height - height) / 2
+            x: (root.vertical ? across : along) - width / 2
+            y: (root.vertical ? along : across) - height / 2
             width: size
             height: size
             roundToIconSize: false
             animated: false
-            scale: 0.3 + 0.7 * move.amount
-            opacity: move.amount
+            scale: 0.3 + 0.7 * (puff?.amount ?? 0)
+            opacity: puff?.amount ?? 0
         }
     }
 }

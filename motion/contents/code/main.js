@@ -38,3 +38,46 @@ effects.windowClosed.connect(window => {
         to: 0
     });
 });
+
+// When the dock asks for another length, KWin moves it to its new place at once,
+// but Plasma draws the new size a little later. Until then the old picture
+// would stand beside its place, so it is shown where it was.
+function isPanel(window) {
+    return window.dock && window.windowClass.indexOf("plasmashell") === 0;
+}
+
+function onGeometryChanged(window, old) {
+    const now = window.geometry;
+    const resized = Math.abs(now.width - old.width) > 0.5 || Math.abs(now.height - old.height) > 0.5;
+    if (resized) {
+        if (window.glassHold) {
+            cancel(window.glassHold);
+            delete window.glassHold;
+        }
+        return;
+    }
+    const x = old.x - now.x, y = old.y - now.y;
+    // Along the edge only, and not for a panel that goes somewhere else.
+    if ((x === 0) === (y === 0) || Math.abs(x + y) > 200) {
+        return;
+    }
+    if (window.glassHold) {
+        cancel(window.glassHold);
+    }
+    window.setData(Effect.WindowForceBlurRole, true);
+    window.glassHold = animate({
+        window: window,
+        duration: 500, // at most, it ends with the new size
+        type: Effect.Translation,
+        from: {value1: x, value2: y},
+        to: {value1: x, value2: y}
+    });
+}
+
+function watchPanel(window) {
+    if (isPanel(window)) {
+        window.windowFrameGeometryChanged.connect(onGeometryChanged);
+    }
+}
+effects.windowAdded.connect(watchPanel);
+effects.stackingOrder.forEach(watchPanel);

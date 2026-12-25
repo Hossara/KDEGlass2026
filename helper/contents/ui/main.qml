@@ -136,9 +136,9 @@ PlasmoidItem {
     // App icons come and go smoothly. New ones are ready before they are drawn.
     function animateTasks(list: Item): void {
         const repeater = list.children.find(child => "itemAt" in child && "count" in child);
-        if (repeater && !root.children.some(child => child.objectName === "glass2026-motion" && child.list === list)) {
+        if (repeater && frame && !root.children.some(child => child.objectName === "glass2026-motion" && child.list === list)) {
             repeater.itemAdded.connect((index, item) => adjust(item, 5)); // before the motion starts
-            motionType.createObject(root, {list: list, repeater: repeater});
+            motionType.createObject(root, {list: list, repeater: repeater, frame: frame});
         }
     }
 
@@ -146,7 +146,7 @@ PlasmoidItem {
     function watch(item: var): void {
         if (watched.indexOf(item) < 0) {
             watched.push(item);
-            item.childrenChanged.connect(() => settle.restart());
+            item.childrenChanged.connect(() => settle?.restart());
         }
     }
 
@@ -185,7 +185,7 @@ PlasmoidItem {
                 marks.createObject(item);
             }
         }
-        if ("stripeCount" in item && "animationsRunning" in item) {
+        if (("stripeCount" in item && "animationsRunning" in item) || item.objectName === "glass2026-strip") {
             animateTasks(item);
         }
         // The row of tasks, and the outer items of a widget, which are filled later.

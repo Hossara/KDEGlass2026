@@ -575,7 +575,8 @@ def controls(cfg):
     # Behind the panel item whose popup is open, and the current tab.
     svg = Svg()
     for prefix in ("north-", "south-", "west-", "east-", ""):
-        tile(svg, prefix + "active-tab", 9, 0, 3, "Text", 0.20)
+        # "south" fills the whole footer of the app menu.
+        tile(svg, prefix + "active-tab", 9, 0, 7 if prefix == "south-" else 3, "Text", 0.20)
         svg.margins(prefix + "active-tab-", "margin", 12, 15)
     svg.hint("hint-stretch-borders")
     files["widgets/tabbar.svg"] = svg

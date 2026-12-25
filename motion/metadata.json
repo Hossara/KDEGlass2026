@@ -3,12 +3,12 @@
     "KPlugin": {
         "Authors": [{"Name": "KDE Glass 2026 contributors"}],
         "Category": "Appearance",
-        "Description": "Fades the app launcher of the Glass 2026 theme in and out",
+        "Description": "Fades the app launcher of the Glass 2026 theme and keeps its dock steady",
         "EnabledByDefault": true,
         "Icon": "preferences-system-windows-effect-fade",
         "Id": "glass2026_motion",
         "License": "GPL-2.0-or-later",
-        "Name": "Glass 2026 Launcher Animation"
+        "Name": "Glass 2026 Animations"
     },
     "X-KDE-Ordering": 60,
     "X-Plasma-API": "javascript"
