@@ -48,6 +48,8 @@ class UpdatePanelsTest(unittest.TestCase):
     def test_only_sends_changes(self):
         self.assertEqual(self.run_with(flags=["--record-only"]), (0, None))
         self.assertEqual(self.run_with(), (0, None))
+        code, script = self.run_with(flags=["--check"])
+        self.assertEqual(self.constant(script, "before"), json.loads(self.state.read_text()))
         code, script = self.run_with("dock_height=48")
         self.assertEqual(code, 0)
         self.assertEqual(self.constant(script, "before")["dockHeight"], 60)

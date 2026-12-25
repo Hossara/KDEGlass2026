@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Changes the panels of the running Plasma in place, without a restart.
 
-Usage: update-panels [--record-only] NEW STATE LAYOUT DATA
+Usage: update-panels [--record-only | --check] NEW STATE LAYOUT DATA
 
 NEW is the folder with panels.js and panels.json from tools/build.py, STATE the
 file that remembers the options the panels have now, LAYOUT the installed layout
@@ -40,6 +40,7 @@ def wallpaper(before, options, layout, data):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--record-only", action="store_true", help="the panels were just created with these options")
+    parser.add_argument("--check", action="store_true", help="look for missing parts even if no option changed")
     parser.add_argument("new", type=Path)
     parser.add_argument("state", type=Path)
     parser.add_argument("layout", type=Path)
@@ -51,7 +52,7 @@ def main():
         before = json.loads(args.state.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         before = {}
-    if before == options:
+    if before == options and not args.check:
         return
     if not args.record_only:
         script = constant("before", before, (args.new / "panels.js").read_text(encoding="utf-8"))

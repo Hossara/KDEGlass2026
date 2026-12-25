@@ -954,7 +954,8 @@ function updateDock(panel, tasks) {
         tasks.reloadConfig();
     }
     const launcher = firstOf(panel, LAUNCHERS);
-    if (launcher && launcher.type !== launcherType() && differs("launcher")) {
+    // Also when the setting is the same: Plasma may not have known the launcher before.
+    if (launcher && launcher.type !== launcherType()) {
         const at = launcher.index;
         launcher.remove();
         add(panel, launcherType()).index = at;

@@ -334,9 +334,9 @@ else
     dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur || true
 fi
 
-# A running Plasma sees newly copied widgets only after some seconds.
+# Plasma does not see newly copied widgets in the first 20 seconds after its start.
 if [ "$layout" != no ]; then
-    for _ in {1..24}; do
+    for _ in {1..48}; do
         [[ $(gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell \
             --method org.kde.PlasmaShell.evaluateScript 'print(["dock", "helper", "launcher"].every(
                 name => knownWidgetTypes.indexOf("org.glass2026." + name) >= 0));' 2>/dev/null) == *false* ]] || break
@@ -368,6 +368,8 @@ fi
 panels=("$share/glass2026" "$STATE/panels.json" \
     "$DATA/plasma/look-and-feel/$DARK/contents/layouts/org.kde.plasma.desktop-layout.js" "$DATA")
 if [ "$layout" = update ]; then
+    # Plasma may not have known all widgets when the panels were made.
+    [ $settings_only = yes ] || panels=(--check "${panels[@]}")
     python3 "$ROOT/scripts/update-panels" "${panels[@]}" ||
         warn "Plasma did not accept the changes to the panels. ./install.sh --layout creates them again."
 elif [ "$layout" = yes ]; then
