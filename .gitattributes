@@ -1,0 +1,8 @@
+# BEGIN AI-DLC:gitattributes
+# AI-DLC: marks its record of each piece of work as generated, which GitHub and GitLab fold in request diffs; a line of yours below this part wins
+aidlc/spaces/*/intents/** linguist-generated gitlab-generated
+# END AI-DLC:gitattributes
+
+# The AI-DLC engine is not Moshajar's code: keep it out of the language numbers and folded in diffs
+.claude/** linguist-vendored linguist-generated
+.claude/settings.json -linguist-generated
