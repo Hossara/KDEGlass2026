@@ -242,6 +242,15 @@ Item {
         when: root.armed && root.singleRow && (root.active || root.taskSize > 0)
         restoreMode: Binding.RestoreBinding
     }
+    // A new task comes before the window has grown. Without its full length the
+    // row would squeeze all icons until then, and they would twitch.
+    Binding {
+        target: root.list && !("held" in root.list) ? root.list : null
+        property: root.vertical ? "height" : "width"
+        value: Math.round(Math.max(root.held, root.repeater?.count ?? 0) * (root.base?.cell ?? 0))
+        when: root.active && (root.base?.grows ?? false)
+        restoreMode: Binding.RestoreBinding
+    }
     Binding {
         target: root.list && "held" in root.list ? root.list : null
         property: "held"
