@@ -39,7 +39,7 @@ You need Plasma 6.6, 6.7 or 6.8 for the liquid glass effect: Ubuntu / Kubuntu 26
 and 26.10, or Fedora KDE 43 and 44.
 
 ```sh
-git clone https://github.com/Hossara/moshajar.git
+git clone --depth 1 https://github.com/Hossara/moshajar.git
 cd moshajar
 ./install.sh
 ```
@@ -145,20 +145,9 @@ The glass is drawn in the same number of passes as KDE's own blur. A lower
 
 ## Development
 
-```sh
-python3 tools/build.py                     # writes the theme to build/share
-python3 -m unittest discover tests         # checks the generator
-cmake -S native -B build/test -DBUILD_TESTING=ON && cmake --build build/test
-ctest --test-dir build/test
-```
-
-`native/effect/kwin-6.x` is generated from KWin's blur effect. To support
-another KWin version run `native/effect/port.py <kwin source folder>`; it stops
-if KWin's code changed in a way it does not know.
-
-The ready-made plugins are built by `.github/workflows/plugins.yml` and published
-in the `plugins` release. It runs when `native/` changes and once a day, to catch
-new KWin versions.
+How it is built, tested and published, and the decisions behind it, are in the
+[project's documents](aidlc/spaces/default/knowledge/README.md).
+[`CLAUDE.md`](CLAUDE.md) has the commands.
 
 ## License
 
