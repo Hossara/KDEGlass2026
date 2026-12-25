@@ -36,6 +36,7 @@ Item {
     property bool moves: false // still has to start
     property var puffs: [] // icons that grow or shrink
     property var fresh: [] // tasks without a place so far
+    property var births: new Map() // when tasks came, and whether they were just starting
 
     objectName: "glass2026-motion"
     visible: false
@@ -254,6 +255,7 @@ Item {
     Connections {
         target: root.repeater
         function onItemAdded(index: int, item: Item): void {
+            root.births.set(item, {time: Date.now(), starting: root.isStarting(item)});
             if (root.prepare(root.repeater.count - 1, item, i => i > index ? i - 1 : i)) {
                 root.added(index, item);
             }
@@ -262,6 +264,7 @@ Item {
             if (root.prepare(root.repeater.count + 1, null, i => i >= index ? i + 1 : i)) {
                 root.removed(index, item);
             }
+            root.births.delete(item);
         }
     }
 
@@ -304,7 +307,8 @@ Item {
         if (!active || !list) {
             return;
         }
-        const count = repeater.count;
+        const kept = puffs.filter(puff => puff.kept).sort((a, b) => a.index - b.index);
+        const count = repeater.count + kept.length;
         const more = (count - base.count) * base.pitch;
         // Plasma makes the icons smaller or adds a row when there is no space.
         const limit = vertical ? frame.Screen.height : frame.Screen.width;
@@ -315,12 +319,17 @@ Item {
         holdStill();
         const begin = base.first - base.share * more;
         const goals = [];
-        for (let i = 0; i < count; ++i) {
-            const task = repeater.itemAt(i);
+        for (let slot = 0, i = 0; slot < count; ++slot) {
+            const place = begin + slot * base.pitch;
+            if (kept.length > 0 && (kept[0].index <= slot || i >= repeater.count)) {
+                goals.push([kept.shift(), place + base.pitch / 2]);
+                continue;
+            }
+            const task = repeater.itemAt(i++);
             if (task) {
-                goals.push([shiftOf(task), begin + i * base.pitch]);
+                goals.push([shiftOf(task), place]);
                 if (fresh.includes(task)) {
-                    put(task, begin + i * base.pitch);
+                    put(task, place);
                 }
             }
         }
@@ -463,18 +472,32 @@ Item {
     // A pinned app that starts is a new task in place of the old one, and so is
     // the window of an app that was starting. The default file manager even has
     // another name than Dolphin, so the same place in the same moment counts too.
-    function samePuff(gap: bool, name: var, index: int): var {
-        return puffs.find(puff => puff.gap === gap
-            && ((name.appId !== "" && puff.name.appId === name.appId) || (name.url !== "" && puff.name.url === name.url)
-                || (Math.abs(puff.index - index) < 2 && Date.now() - puff.began < 60)));
+    function samePuff(gap: bool, name: var, index: int, starting: bool): var {
+        const all = puffs.filter(puff => puff.gap === gap);
+        return all.find(puff => (name.appId !== "" && puff.name.appId === name.appId)
+                || (name.url !== "" && puff.name.url === name.url))
+            ?? all.find(puff => Math.abs(puff.index - index) < 2
+                && (Date.now() - puff.began < 60 || (puff.kept && !starting)));
+    }
+
+    function isStarting(item: Item): bool {
+        return item.model?.IsStartup ?? false;
+    }
+
+    // Many apps end their start some time before they show a window, and some
+    // replace their first window. The dock would close the gap and open it again,
+    // so the icon keeps its place for a while. In ms, 0 for an app that is closed.
+    function patienceFor(item: Item): int {
+        const birth = births.get(item);
+        return !birth ? 0 : birth.starting ? 2000 : Date.now() - birth.time < 1000 ? 700 : 0;
     }
 
     function added(index: int, item: Item): void {
         const name = nameOf(item);
-        const old = samePuff(true, name, index);
+        const old = samePuff(true, name, index, isStarting(item));
         const amount = old?.amount ?? 0;
         if (old) {
-            put(item, old.place - base.pitch / 2);
+            put(item, old.shown - base.pitch / 2);
             old.end();
         } else {
             put(item, base.first + index * base.pitch);
@@ -482,7 +505,7 @@ Item {
         fresh = fresh.concat([item]);
         // Kept even when it is complete, to know what to do if the old one goes only now.
         puffs = puffs.concat([puffType.createObject(root, {
-            item: item, gap: false, amount: amount, index: index, name: name, place: 0
+            item: item, gap: false, amount: amount, index: index, name: name
         })]);
     }
 
@@ -494,7 +517,7 @@ Item {
         const amount = own?.amount ?? 1;
         own?.end();
         const name = nameOf(item);
-        const other = samePuff(false, name, index);
+        const other = samePuff(false, name, index, false);
         if (other) {
             const shift = shiftOf(item);
             if (other.item && shift.used) {
@@ -507,8 +530,10 @@ Item {
         const shift = shiftOf(item);
         const place = shift.shown + base.pitch / 2;
         const middle = icon?.mapToItem(frame, icon.width / 2, icon.height / 2);
+        const patience = icon ? patienceFor(item) : 0;
         const puff = puffType.createObject(root, {
-            item: null, gap: true, amount: amount, index: index, name: name, place: place
+            item: null, gap: true, amount: amount, index: index, name: name, from: place, to: place,
+            kept: patience > 0, patience: patience
         });
         if (icon && middle) {
             puff.ghost = ghostType.createObject(frame, {
@@ -543,7 +568,13 @@ Item {
             required property real amount
             required property int index
             required property var name
-            required property real place // the middle of an icon that goes
+            // The middle of an icon that goes
+            property real from: 0
+            property real to: 0
+            readonly property real shown: from + (to - from) * root.progress
+            readonly property bool used: true
+            property bool kept: false // its window may still come
+            property int patience: 0
             readonly property real began: Date.now()
             property Item ghost: null
             property bool ended: false
@@ -558,7 +589,7 @@ Item {
                 }
             }
             function start(): void {
-                if (!animation.running) {
+                if (!animation.running && !(kept && amount === 1)) {
                     animation.start();
                 }
             }
@@ -585,13 +616,26 @@ Item {
                 puff.destroy();
             }
 
+            readonly property Timer giveUp: Timer {
+                interval: puff.patience
+                running: puff.kept
+                onTriggered: {
+                    puff.animation.stop();
+                    puff.from = puff.to = puff.shown;
+                    puff.kept = false;
+                    root.retarget();
+                }
+            }
             readonly property NumberAnimation animation: NumberAnimation {
                 target: puff
                 property: "amount"
-                to: puff.gap ? 0 : 1
+                to: puff.gap && !puff.kept ? 0 : 1
                 duration: root.duration
                 easing.type: puff.gap ? Easing.OutSine : Easing.InOutSine
                 onFinished: {
+                    if (puff.kept) {
+                        return;
+                    }
                     puff.end();
                     root.check();
                 }
@@ -607,7 +651,7 @@ Item {
             required property var puff
             required property real size
             required property real across
-            readonly property real along: (puff?.place ?? 0) + root.anchor
+            readonly property real along: (puff?.shown ?? 0) + root.anchor
 
             x: (root.vertical ? across : along) - width / 2
             y: (root.vertical ? along : across) - height / 2
